@@ -33,11 +33,19 @@ export class AuthRepository extends BaseRepository {
         return this.context.find({}, { password: 0 });
     }
 
+    getByOid(oid: string): Promise<UserAuth> {
+        return this.context.findOne({ oid }, { password: 0 });
+    }
+
     getByOids(oids: string[]): Promise<UserAuth[]> {
         return this.context.find({ oid: { $in: oids } }, { password: 0 });
     }
 
     getByUsernames(usernames: string[]): Promise<UserAuth[]> {
         return this.context.find({ username: { $in: usernames } }, { password: 0 });
+    }
+
+    remove(oid: string): Promise<boolean> {
+        return super.removeObject(oid);
     }
 }

@@ -21,4 +21,8 @@ export class UserProfileRepository extends BaseRepository {
     save(profile: UserProfile): Promise<UserProfile> {
         return this.context.update({ authOid: profile.authOid }, profile, null, { upsert: true });
     }
+
+    removeByAuthOid(authOid: authid): Promise<boolean> {
+        return this.context.remove({ authOid }, null);
+    }
 }

@@ -17,9 +17,10 @@ interface AdminDataTabProps {
   sessions: MahjSession[];
   records: GameRecord[];
   analyses: GameAnalysis[];
+  onDeleteUser: (oid: string) => Promise<{ error?: string }>;
 }
 
-export default function AdminDataTab({ users, sessions, records, analyses }: AdminDataTabProps) {
+export default function AdminDataTab({ users, sessions, records, analyses, onDeleteUser }: AdminDataTabProps) {
   const usersMap = useMemo(() => Object.fromEntries(users.map(u => [u.oid, u])), [users]);
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -90,6 +91,7 @@ export default function AdminDataTab({ users, sessions, records, analyses }: Adm
             records={records}
             analyses={analyses}
             usersMap={usersMap}
+            onDeleteUser={onDeleteUser}
           />
         ))}
       </Stack>

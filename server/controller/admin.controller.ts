@@ -1,4 +1,4 @@
-import { BaseController, Post, Get, Request, Response, AllowAnonymous, NoAuth } from './base.controller';
+import { BaseController, Post, Get, Delete, Request, Response, AllowAnonymous, NoAuth } from './base.controller';
 
 import { Bootstrap, Injectable } from '../config/bootstrap';
 
@@ -41,6 +41,16 @@ export class AdminController extends BaseController {
 		}
 
 		const data = await this.adminService.getAllData();
+		res.send(data);
+	}
+
+	@Delete('user/:oid')
+	async deleteUser(req: Request, res: Response) {
+		if (!req.session.user?.isAdmin) {
+			return this.forbiddenAccess(res);
+		}
+
+		const data = await this.adminService.deleteAccount(req.params.oid);
 		res.send(data);
 	}
 }

@@ -57,6 +57,13 @@ export default function AdminApp() {
     if (fetched) setData(fetched);
   }
 
+  async function handleDeleteUser(oid: string): Promise<{ error?: string }> {
+    const { error } = await adminService.deleteUser(oid);
+    if (error) return { error };
+    await refresh();
+    return {};
+  }
+
   function handleAuthenticated() {
     setAuthed(true);
     refresh();
@@ -101,6 +108,7 @@ export default function AdminApp() {
               sessions={data.sessions}
               records={data.records}
               analyses={data.analyses}
+              onDeleteUser={handleDeleteUser}
             />
           )}
           {activeTab === 'stats' && (

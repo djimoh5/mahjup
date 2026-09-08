@@ -29,12 +29,17 @@ export class MahjSessionService extends BaseService {
     }
 
     async save(session: MahjSession, userId: string): Promise<ApiResponse<MahjSession>> {
+        // League membership is a separate, permission-gated flow (LeagueService) — never let a
+        // generic session save silently attach/detach a league.
+        let existing: MahjSession | null = null;
         if (session.oid) {
-            const existing = await this.mahjSessionRepository.getByOid(session.oid as string);
+            existing = await this.mahjSessionRepository.getByOid(session.oid as string);
             if (existing && existing.userId && existing.userId !== userId) {
                 return new ApiResponse(false, null, 'forbidden');
             }
         }
+        session.leagueId = existing?.leagueId;
+        session.leagueRequestStatus = existing?.leagueRequestStatus;
         session.userId = userId;
         const saved = await this.mahjSessionRepository.save(session);
         return new ApiResponse(true, saved);

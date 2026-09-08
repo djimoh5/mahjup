@@ -7,6 +7,7 @@ import { GameService } from '../service/game.service';
 import { MahjSessionService } from '../service/mahj-session.service';
 import { UserProfileService } from '../service/user-profile.service';
 import { GameAnalysisService } from '../service/game-analysis.service';
+import { LeagueService } from '../service/league.service';
 
 import { ApiResponse } from '../../model/shared.model';
 import { UserAuth } from '../../model/auth.model';
@@ -16,7 +17,7 @@ import { authid, AuthId } from '../../model/id.model';
 @Bootstrap()
 @AllowAnonymous()
 export class APIController extends BaseController {
-	constructor(private authService: AuthService, private gameService: GameService, private mahjSessionService: MahjSessionService, private userProfileService: UserProfileService, private gameAnalysisService: GameAnalysisService) {
+	constructor(private authService: AuthService, private gameService: GameService, private mahjSessionService: MahjSessionService, private userProfileService: UserProfileService, private gameAnalysisService: GameAnalysisService, private leagueService: LeagueService) {
 		super();
 	}
 
@@ -178,6 +179,11 @@ export class APIController extends BaseController {
 			req.session.user = data.data;
 			await this.init(req);
 			req.session.start(data.data);
+
+			const invite = await this.authService.getInviteByCode(code);
+			if (invite?.leagueId) {
+				await this.leagueService.joinViaInvite(data.data.oid as authid, invite.leagueId);
+			}
 		}
 		res.send(data);
 	}

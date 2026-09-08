@@ -17,7 +17,7 @@ import { EmailTemplate, EmailTemplateTypes } from '../../model/email.model';
 import { PasswordUtility } from '../../utility/password.utility';
 import { Config } from '../config/config';
 import { Common } from '../../utility/common';
-import { authid } from '../../model/id.model';
+import { authid, uniqueid } from '../../model/id.model';
 
 const bcrypt = require('bcrypt');
 const speakeasy = require('speakeasy');
@@ -230,9 +230,9 @@ export class AuthService extends BaseService {
         return new ApiResponse(true, null, 'Password has been reset successfully.');
     }
 
-    async invite(username: string, invitedBy: authid, invitedByName: string, sessionless = false): Promise<ApiResponse<{ oid: string }>> {
+    async invite(username: string, invitedBy: authid, invitedByName: string, sessionless = false, leagueId?: uniqueid, leagueTitle?: string): Promise<ApiResponse<{ oid: string }>> {
         let userAuth = await this.authRepository.getByUsername(username);
-        
+
         if (!userAuth) {
             userAuth = new UserAuth(username, '');
             userAuth.virtual = true;
@@ -243,6 +243,9 @@ export class AuthService extends BaseService {
         const inviteExpiry = Date.now() + (7 * 24 * 60 * 60 * 1000);
 
         const invite = new Invite(username, inviteCode, inviteExpiry, invitedBy);
+        if (leagueId) {
+            invite.leagueId = leagueId;
+        }
         await this.inviteRepository.save(invite);
 
         const inviter = await this.userProfileRepository.getByAuthOid(invitedBy);
@@ -250,13 +253,17 @@ export class AuthService extends BaseService {
             invitedByName = `${inviter.firstName || ''} ${inviter.lastName || ''} (${invitedByName})`;
         }
 
-        const joinText = sessionless
-            ? `${invitedByName} has invited you to join MahjUp!`
-            : `${invitedByName} has invited you to join a session on MahjUp!`;
+        const joinText = leagueId
+            ? `${invitedByName} has invited you to join the "${leagueTitle}" league on MahjUp!`
+            : sessionless
+                ? `${invitedByName} has invited you to join MahjUp!`
+                : `${invitedByName} has invited you to join a session on MahjUp!`;
 
-        const titleText = sessionless
-            ? `You've been invited to MahjUp!`
-            : `You've been invited to a game on MahjUp!`;
+        const titleText = leagueId
+            ? `You've been invited to a league on MahjUp!`
+            : sessionless
+                ? `You've been invited to MahjUp!`
+                : `You've been invited to a game on MahjUp!`;
 
         const email: EmailTemplate = {
             template: EmailTemplateTypes.MainCTA,
@@ -305,6 +312,10 @@ export class AuthService extends BaseService {
             virtual: u.virtual,
         }));
         return new ApiResponse(true, summaries);
+    }
+
+    getInviteByCode(code: string): Promise<Invite> {
+        return this.inviteRepository.getByCode(code);
     }
 
     async redeemInviteCode(code: string): Promise<ApiResponse<UserAuth>> {

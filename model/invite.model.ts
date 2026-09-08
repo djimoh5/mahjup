@@ -3,6 +3,7 @@ import { uniqueid } from "./id.model";
 
 export class Invite {
     oid: uniqueid;
+    leagueId?: uniqueid;
 
     constructor(
         public username: string,

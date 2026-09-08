@@ -47,6 +47,16 @@ export class AdminService extends BaseService {
     }
   }
 
+  async deleteUser(oid: string): Promise<{ error?: string }> {
+    try {
+      const res = await this.delete<ApiResponse<null>>(`/admin/user/${oid}`);
+      if (res.success) return {};
+      return { error: res.msg ?? 'Failed to delete account' };
+    } catch {
+      return { error: 'Unable to connect, please try again' };
+    }
+  }
+
   logout(): void {
     this.clearToken();
   }

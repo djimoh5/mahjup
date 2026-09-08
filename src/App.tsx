@@ -7,11 +7,13 @@ import type { GameRecord, PlayerHand } from '../model/game.model';
 import type { MahjSession } from '../model/mahj-session.model';
 import type { GameAnalysis } from '../model/game-analysis.model';
 import type { UserSummary } from '../model/user.model';
+import type { League } from '../model/league.model';
 import { UniqueId } from '../model/id.model';
 import { authService, type AuthedUser } from './services/auth.service';
 import { gameService } from './services/game.service';
 import { mahjSessionService } from './services/mahj-session.service';
 import { userService } from './services/user.service';
+import { leagueService } from './services/league.service';
 import Header from './components/Header';
 import AuthScreen from './components/AuthScreen';
 import LandingPage from './components/LandingPage';
@@ -20,15 +22,17 @@ import TrackerTab from './components/TrackerTab';
 import ReferenceTab from './components/ReferenceTab';
 import SummaryTab from './components/SummaryTab';
 import AiSummaryTab from './components/AiSummaryTab';
+import LeaguesTab from './components/LeaguesTab';
 import AdminApp from './components/AdminApp';
 
-export type Tab = 'tracker' | 'hands' | 'summary' | 'aiSummary';
+export type Tab = 'tracker' | 'hands' | 'summary' | 'aiSummary' | 'leagues';
 
 const TAB_PATHS: Record<Tab, string> = {
   tracker: '/tracker',
   hands: '/reference',
   summary: '/summary',
   aiSummary: '/ai-summary',
+  leagues: '/leagues',
 };
 
 const PATH_TO_TAB: Record<string, Tab> = {
@@ -36,6 +40,7 @@ const PATH_TO_TAB: Record<string, Tab> = {
   '/reference': 'hands',
   '/summary': 'summary',
   '/ai-summary': 'aiSummary',
+  '/leagues': 'leagues',
 };
 
 function makeSession(partial: Partial<MahjSession> = {}): MahjSession {
@@ -79,6 +84,7 @@ export default function App() {
   const [records, setRecords] = useState<GameRecord[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [analyses, setAnalyses] = useState<GameAnalysis[]>([]);
+  const [myLeagues, setMyLeagues] = useState<League[]>([]);
   const [lastModifiedAt, setLastModifiedAt] = useState(0);
   const [isLoadingRecords, setIsLoadingRecords] = useState(false);
   const [newestSessionId, setNewestSessionId] = useState<string | null>(null);
@@ -103,11 +109,13 @@ export default function App() {
       gameService.getAll(),
       userService.getAffiliated().catch(() => ({ users: [] as UserSummary[] })),
       gameService.getAnalyses().catch(() => ({ analyses: [] as GameAnalysis[] })),
-    ]).then(([{ sessions: fetchedSessions }, { records: fetchedRecords }, { users: fetchedUsers }, { analyses: fetchedAnalyses }]) => {
+      leagueService.getMine().catch(() => ({ leagues: [] as League[] })),
+    ]).then(([{ sessions: fetchedSessions }, { records: fetchedRecords }, { users: fetchedUsers }, { analyses: fetchedAnalyses }, { leagues: fetchedLeagues }]) => {
       setSessions(fetchedSessions);
       setRecords(fetchedRecords.map(r => ({ ...r, players: r.players ?? [] })));
       setUsers(fetchedUsers);
       setAnalyses(fetchedAnalyses);
+      setMyLeagues(fetchedLeagues);
     }).catch(() => {}).finally(() => {
       setIsLoadingRecords(false);
     });
@@ -313,6 +321,24 @@ export default function App() {
     return error ? { error } : {};
   }
 
+  async function addSessionToLeague(sessionId: string, leagueId: string): Promise<{ error?: string; msg?: string }> {
+    const { error, msg } = await leagueService.addSession(leagueId, sessionId);
+    if (error) return { error };
+    const { league } = await leagueService.getLeague(leagueId);
+    setSessions(prev => prev.map(s => s.oid === sessionId
+      ? { ...s, leagueId: UniqueId(leagueId), leagueRequestStatus: msg ? 'pending' : undefined }
+      : s));
+    if (league) setMyLeagues(prev => (prev.some(l => l.oid === league.oid) ? prev : [...prev, league]));
+    return { msg };
+  }
+
+  async function removeSessionFromLeague(sessionId: string): Promise<{ error?: string }> {
+    const { error } = await leagueService.removeSession(sessionId);
+    if (error) return { error };
+    setSessions(prev => prev.map(s => s.oid === sessionId ? { ...s, leagueId: undefined, leagueRequestStatus: undefined } : s));
+    return {};
+  }
+
   if (location.pathname.startsWith('/admin')) {
     return <AdminApp />;
   }
@@ -396,6 +422,9 @@ export default function App() {
             onSavePlayerHand={savePlayerHand}
             onRefresh={refreshData}
             isRefreshing={isRefreshing}
+            myLeagues={myLeagues}
+            onAddToLeague={addSessionToLeague}
+            onRemoveFromLeague={removeSessionFromLeague}
           />
         </Box>
         <Box sx={{ display: activeTab !== 'hands' ? 'none' : 'block' }}>
@@ -415,6 +444,9 @@ export default function App() {
             onAnalysisUpdated={handleAnalysisUpdated}
             onAnalysisDeleted={deleteAnalysis}
           />
+        </Box>
+        <Box sx={{ display: activeTab !== 'leagues' ? 'none' : 'block' }}>
+          <LeaguesTab currentUserOid={user!.oid} />
         </Box>
       </Box>
     </Box>

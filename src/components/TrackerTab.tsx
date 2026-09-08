@@ -5,6 +5,7 @@ import Stack from '@mui/material/Stack';
 import type { MahjSession } from '../../model/mahj-session.model';
 import type { GameRecord, PlayerHand } from '../../model/game.model';
 import type { UserSummary } from '../../model/user.model';
+import type { League } from '../../model/league.model';
 import SessionGroup from './SessionGroup';
 import { PlusIcon, RefreshIcon } from './icons/Icons';
 
@@ -28,6 +29,9 @@ interface TrackerTabProps {
   onSavePlayerHand: (gameOid: string, idx: number, player: PlayerHand) => Promise<{ error?: string }>;
   onRefresh: () => void;
   isRefreshing: boolean;
+  myLeagues: League[];
+  onAddToLeague: (sessionId: string, leagueId: string) => Promise<{ error?: string; msg?: string }>;
+  onRemoveFromLeague: (sessionId: string) => Promise<{ error?: string }>;
 }
 
 export default function TrackerTab({
@@ -35,6 +39,7 @@ export default function TrackerTab({
   onAddSession, onSaveNewSession, onCancelNewSession, onUpdateSession, onDeleteSession,
   onAddGame, onUpdate, onDelete, onUserAdded,
   onSavePlayerHand, onRefresh, isRefreshing,
+  myLeagues, onAddToLeague, onRemoveFromLeague,
 }: TrackerTabProps) {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     () => sessions[0]?.oid ?? null
@@ -136,6 +141,9 @@ export default function TrackerTab({
               onSavePlayerHand={onSavePlayerHand}
               onRefresh={onRefresh}
               isRefreshing={isRefreshing}
+              myLeagues={myLeagues}
+              onAddToLeague={onAddToLeague}
+              onRemoveFromLeague={onRemoveFromLeague}
             />
           );
         })}

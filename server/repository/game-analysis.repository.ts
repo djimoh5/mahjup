@@ -49,4 +49,8 @@ export class GameAnalysisRepository extends BaseRepository {
     remove(oid: string): Promise<boolean> {
         return super.removeObject(oid);
     }
+
+    removeAllByUser(userId: string): Promise<boolean> {
+        return this.context.remove({ userId }, null);
+    }
 }

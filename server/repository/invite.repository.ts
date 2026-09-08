@@ -32,4 +32,8 @@ export class InviteRepository extends BaseRepository {
     save(invite: Invite): Promise<Invite> {
         return super.updateObject(invite);
     }
+
+    remove(oid: string): Promise<boolean> {
+        return super.removeObject(oid);
+    }
 }

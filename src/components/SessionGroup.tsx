@@ -18,9 +18,11 @@ import type { MahjSession } from '../../model/mahj-session.model';
 import type { GameRecord, PlayerHand } from '../../model/game.model';
 import type { UserSummary } from '../../model/user.model';
 import type { authid } from '../../model/id.model';
+import type { League } from '../../model/league.model';
 import { authService } from '../services/auth.service';
 import GameRow from './GameRow';
 import GameCardMobile from './GameCardMobile';
+import SessionLeagueBadge from './SessionLeagueBadge';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { PlusIcon, PencilIcon, TrashIcon, ChevronDownIcon/*, RefreshIcon */} from './icons/Icons';
 import { resolveDisplayName } from '../utils/user';
@@ -47,6 +49,9 @@ interface SessionGroupProps {
   onSavePlayerHand: (gameOid: string, idx: number, player: PlayerHand) => Promise<{ error?: string }>;
   onRefresh: () => void;
   isRefreshing: boolean;
+  myLeagues: League[];
+  onAddToLeague: (sessionId: string, leagueId: string) => Promise<{ error?: string; msg?: string }>;
+  onRemoveFromLeague: (sessionId: string) => Promise<{ error?: string }>;
 }
 
 function formatDateTime(dt: string): string {
@@ -65,6 +70,7 @@ export default function SessionGroup({
   session, games, isPending, isExpanded, onToggle, onExpand, initialEditing, users, usersMap, currentUserOid,
   onAddGame, onUpdate, onDelete, onUpdateSession, onSaveNewSession, onCancelNewSession, onDeleteSession, onUserAdded,
   onSavePlayerHand, /*onRefresh, isRefreshing,*/
+  myLeagues, onAddToLeague, onRemoveFromLeague,
 }: SessionGroupProps) {
   const isSessionCreator = session.userId === currentUserOid;
   const isMobile = useIsMobile();
@@ -231,6 +237,15 @@ export default function SessionGroup({
               {session.players.map(p => (
                 <Chip key={p} label={resolveDisplayName(p, usersMap)} size="small" />
               ))}
+            </Box>
+            <Box onClick={e => e.stopPropagation()}>
+              <SessionLeagueBadge
+                session={session}
+                myLeagues={myLeagues}
+                currentUserOid={currentUserOid}
+                onAdd={leagueId => onAddToLeague(session.oid, leagueId)}
+                onRemove={() => onRemoveFromLeague(session.oid)}
+              />
             </Box>
           </Box>
         </ButtonBase>

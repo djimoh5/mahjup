@@ -25,6 +25,10 @@ export class MahjSessionRepository extends BaseRepository {
         return this.context.find({ oid: { $in: oids } });
     }
 
+    getByLeague(leagueId: string): Promise<MahjSession[]> {
+        return this.context.find({ leagueId });
+    }
+
     save(session: MahjSession): Promise<MahjSession> {
         return super.updateObject(session);
     }

@@ -1,5 +1,7 @@
 import { authid, uniqueid } from './id.model';
 
+export type LeagueSessionRequestStatus = 'pending' | 'approved' | 'rejected';
+
 export interface MahjSession {
     oid: uniqueid;
     userId?: string;
@@ -7,6 +9,8 @@ export interface MahjSession {
     title?: string;
     players: authid[];
     notes?: string;
+    leagueId?: uniqueid;
+    leagueRequestStatus?: LeagueSessionRequestStatus; // set when leagueId was attached via a RequiresApproval request
     _ts?: number;
     _tsu?: number;
 }
