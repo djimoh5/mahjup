@@ -26,6 +26,7 @@ import SessionLeagueBadge from './SessionLeagueBadge';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { PlusIcon, PencilIcon, TrashIcon, ChevronDownIcon/*, RefreshIcon */} from './icons/Icons';
 import { resolveDisplayName } from '../utils/user';
+import { formatSessionDate } from '../utils/session';
 
 interface SessionGroupProps {
   session: MahjSession;
@@ -52,18 +53,6 @@ interface SessionGroupProps {
   myLeagues: League[];
   onAddToLeague: (sessionId: string, leagueId: string) => Promise<{ error?: string; msg?: string }>;
   onRemoveFromLeague: (sessionId: string) => Promise<{ error?: string }>;
-}
-
-function formatDateTime(dt: string): string {
-  if (!dt) return '—';
-  const [datePart] = dt.split('T');
-  const [y, m, d] = datePart.split('-');
-  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const date = new Date(parseInt(y), parseInt(m) - 1, parseInt(d));
-  const dayName = days[date.getDay()];
-  const monthName = months[parseInt(m) - 1];
-  return `${dayName}, ${monthName} ${parseInt(d)}`;
 }
 
 export default function SessionGroup({
@@ -196,7 +185,7 @@ export default function SessionGroup({
   }
 
   return (
-    <Paper sx={{ borderRadius: '1rem', overflow: 'hidden', border: '1px solid rgba(242,171,164,0.55)' }}>
+    <Paper data-tour-session={session.oid} sx={{ borderRadius: '1rem', overflow: 'hidden', border: '1px solid rgba(242,171,164,0.55)' }}>
       {/* Session header */}
       <Box
         sx={{
@@ -231,7 +220,7 @@ export default function SessionGroup({
               </Typography>
             )}
             <Typography sx={{ fontSize: '0.875rem', color: 'text.secondary', fontStyle: 'italic', whiteSpace: 'nowrap' }}>
-              {formatDateTime(session.dateTime)}
+              {formatSessionDate(session.dateTime)}
             </Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '0.375rem' }}>
               {session.players.map(p => (
@@ -312,6 +301,7 @@ export default function SessionGroup({
       {/* Edit form */}
       {isEditing && (
         <Box
+          data-tour="session-form"
           sx={{
             px: '1.25rem',
             pt: '1rem',
@@ -321,6 +311,11 @@ export default function SessionGroup({
           }}
         >
           <Stack spacing={1.5}>
+            {isPending && (
+              <Typography sx={{ fontSize: '0.875rem', color: 'text.secondary' }}>
+                Set up your get-together here. Once you save, you can add players and record each game.
+              </Typography>
+            )}
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
               <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600, color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 Title (optional)
@@ -384,7 +379,7 @@ export default function SessionGroup({
         <Box sx={{ p: '0.75rem' }}>
           {games.length === 0 ? (
             <Box sx={{ p: '1.5rem', textAlign: 'center', color: 'text.secondary', fontSize: '0.875rem' }}>
-              No games yet — add one below.
+              No games in this session yet. Add one for each game you play.
             </Box>
           ) : isMobile ? (
             <Stack spacing={1}>
@@ -435,6 +430,7 @@ export default function SessionGroup({
               <Button
                 size="small"
                 onClick={handleAddGame}
+                data-tour="add-game"
                 disabled={isAddingGame}
                 startIcon={
                   isAddingGame

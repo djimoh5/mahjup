@@ -123,6 +123,7 @@ function MobilePlayerRow({
               <IconButton
                 size="small"
                 onClick={onWinnerSelect}
+                data-tour="winner"
                 sx={{ color: playerHand.isWinner ? '#c9920a' : 'text.disabled' }}
               >
                 <TrophyIcon filled={playerHand.isWinner} style={{ width: '1.25rem', height: '1.25rem' }} />
@@ -299,7 +300,7 @@ export default function GameCardMobile({ record, isExpanded, onToggle, sessionPl
       </Box>
 
       {/* Accordion body */}
-      <Collapse in={isExpanded}>
+      <Collapse in={isExpanded} unmountOnExit>
         {saveStatus === 'error' && (
           <Box sx={{ px: 2, py: 0.5, display: 'flex', alignItems: 'center', gap: 1 }}>
             <Alert
@@ -333,6 +334,7 @@ export default function GameCardMobile({ record, isExpanded, onToggle, sessionPl
               size="small"
               startIcon={<PlusIcon style={{ width: '0.875rem', height: '0.875rem' }} />}
               onClick={handleAddPlayer}
+              data-tour="add-player"
               sx={{ fontSize: '0.75rem', fontWeight: 600 }}
             >
               Add Player

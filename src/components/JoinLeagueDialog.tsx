@@ -6,6 +6,7 @@ import DialogActions from '@mui/material/DialogActions';
 import Button from '@mui/material/Button';
 import TextField from '@mui/material/TextField';
 import Alert from '@mui/material/Alert';
+import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 import type { League } from '../../model/league.model';
 import { leagueService } from '../services/league.service';
@@ -44,8 +45,9 @@ export default function JoinLeagueDialog({ open, onClose, onJoined }: Props) {
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Join a Private League</DialogTitle>
+      <DialogTitle>Join with a Code</DialogTitle>
       <DialogContent>
+        <Typography sx={{ color: 'text.secondary', mb: 1 }}>Ask the league owner for their code.</Typography>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         <TextField
           autoFocus

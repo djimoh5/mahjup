@@ -212,6 +212,7 @@ export default function GameRow({ record, isExpanded, onToggle, sessionPlayers, 
                 size="small"
                 startIcon={<PlusIcon style={{ width: '0.875rem', height: '0.875rem' }} />}
                 onClick={handleAddPlayer}
+                data-tour="add-player"
                 sx={{ fontSize: '0.75rem', color: 'primary.main', fontWeight: 600, px: 1 }}
               >
                 Add Player

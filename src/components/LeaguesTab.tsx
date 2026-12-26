@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
-import Tabs from '@mui/material/Tabs';
-import Tab from '@mui/material/Tab';
 import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import { leagueService } from '../services/league.service';
 import type { League } from '../../model/league.model';
+import type { MahjSession } from '../../model/mahj-session.model';
 import LeagueCard from './LeagueCard';
 import CreateLeagueDialog from './CreateLeagueDialog';
 import JoinLeagueDialog from './JoinLeagueDialog';
@@ -17,14 +16,15 @@ import { PlusIcon } from './icons/Icons';
 
 interface Props {
   currentUserOid: string;
+  sessions: MahjSession[];   // saved sessions only
+  myLeagues: League[];
+  onMyLeaguesChange: (leagues: League[]) => void;
+  onAddSession: (sessionId: string, leagueId: string) => Promise<{ error?: string; msg?: string }>;
+  onLeagueDeleted: (leagueId: string) => void;
 }
 
-type DiscoverySubTab = 'discover' | 'mine';
-
-export default function LeaguesTab({ currentUserOid }: Props) {
-  const [subTab, setSubTab] = useState<DiscoverySubTab>('mine');
+export default function LeaguesTab({ currentUserOid, sessions, myLeagues, onMyLeaguesChange, onAddSession, onLeagueDeleted }: Props) {
   const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
-  const [myLeagues, setMyLeagues] = useState<League[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
@@ -38,9 +38,9 @@ export default function LeaguesTab({ currentUserOid }: Props) {
       leagueService.getPublic(),
       leagueService.getMine(),
     ]);
-    setPublicLeagues(pub);
-    setMyLeagues(mine);
-    if (pubErr || mineErr) setError(pubErr ?? mineErr ?? '');
+    if (!pubErr) setPublicLeagues(pub);
+    if (!mineErr) onMyLeaguesChange(mine);
+    setError(pubErr ?? mineErr ?? '');
     setLoading(false);
   }
 
@@ -48,25 +48,24 @@ export default function LeaguesTab({ currentUserOid }: Props) {
     load();
   }, []);
 
-  function handleCreated(league: League) {
+  // Creating or joining a league always lands you inside it
+  function enterLeague(league: League) {
     setCreateOpen(false);
-    setMyLeagues(prev => [league, ...prev]);
+    setJoinOpen(false);
+    onMyLeaguesChange([league, ...myLeagues.filter(l => l.oid !== league.oid)]);
     setSelectedLeagueId(league.oid);
   }
 
   async function handleJoinPublic(leagueId: string) {
-    const { league, error } = await leagueService.joinPublic(leagueId);
-    if (league) {
-      setMyLeagues(prev => (prev.some(l => l.oid === league.oid) ? prev : [league, ...prev]));
-      setPublicLeagues(prev => prev.map(l => (l.oid === league.oid ? league : l)));
-    } else if (error) {
-      setError(error);
-    }
+    setError('');
+    const { league, error: joinError } = await leagueService.joinPublic(leagueId);
+    if (league) enterLeague(league);
+    else setError(joinError ?? 'Failed to join league');
   }
 
-  function handleJoinedByCode(league: League) {
-    setJoinOpen(false);
-    setMyLeagues(prev => (prev.some(l => l.oid === league.oid) ? prev : [league, ...prev]));
+  function handleBack() {
+    setSelectedLeagueId(null);
+    load();
   }
 
   if (selectedLeagueId) {
@@ -74,71 +73,61 @@ export default function LeaguesTab({ currentUserOid }: Props) {
       <LeagueDetailPage
         leagueId={selectedLeagueId}
         currentUserOid={currentUserOid}
-        onBack={() => { setSelectedLeagueId(null); load(); }}
-        onLeagueDeleted={() => { setSelectedLeagueId(null); load(); }}
-        onLeagueLeft={() => { setSelectedLeagueId(null); load(); }}
+        sessions={sessions}
+        onAddSession={onAddSession}
+        onBack={handleBack}
+        onLeagueDeleted={() => { onLeagueDeleted(selectedLeagueId); handleBack(); }}
       />
     );
   }
 
   const myLeagueIds = new Set(myLeagues.map(l => l.oid));
+  const joinableLeagues = publicLeagues.filter(l => !myLeagueIds.has(l.oid));
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 2, mb: 3 }}>
-        <Tabs value={subTab} onChange={(_, v) => setSubTab(v)}>
-          <Tab label="My Leagues" value="mine" />
-          <Tab label="Discover" value="discover" />
-        </Tabs>
-        <Stack direction="row" spacing={1}>
-          <Button variant="outlined" onClick={() => setJoinOpen(true)}>Join by Code</Button>
-          <Button variant="contained" startIcon={<PlusIcon style={{ width: '1.25rem', height: '1.25rem' }} />} onClick={() => setCreateOpen(true)}>
-            Create League
-          </Button>
-        </Stack>
-      </Box>
+      <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
+        <Button variant="contained" startIcon={<PlusIcon style={{ width: '1.25rem', height: '1.25rem' }} />} onClick={() => setCreateOpen(true)}>
+          New League
+        </Button>
+        <Button variant="outlined" onClick={() => setJoinOpen(true)} sx={{ background: '#fff', borderRadius: '0.75rem' }}>Join with Code</Button>
+      </Stack>
+      <Typography sx={{ mb: 2, fontSize: '0.875rem', color: 'rgba(0,0,0,0.7)' }}>
+        A <strong>league</strong> is a group that plays together regularly. Add your sessions to it to keep all the group's games in one place.
+      </Typography>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-      {loading ? (
+      {loading && myLeagues.length === 0 ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={32} /></Box>
-      ) : subTab === 'mine' ? (
+      ) : (
         <Stack spacing={1.5}>
           {myLeagues.length === 0 && (
             <Box sx={{ p: '2.5rem 1.5rem', textAlign: 'center', color: 'text.secondary', fontSize: '0.9375rem', background: 'rgba(255,255,255,0.88)', borderRadius: '1rem', border: '1px dashed rgba(242,171,164,0.55)' }}>
-              You haven't joined or created any leagues yet.
+              <Typography sx={{ fontWeight: 600, color: 'text.primary', mb: 0.5 }}>You're not in a league yet</Typography>
+              Start one for your group, or join with a code from a friend.
             </Box>
           )}
           {myLeagues.map(league => (
             <LeagueCard
               key={league.oid}
               league={league}
-              isMember
               isOwner={league.ownerId === currentUserOid}
               onOpen={() => setSelectedLeagueId(league.oid)}
             />
           ))}
-        </Stack>
-      ) : (
-        <Stack spacing={1.5}>
-          {publicLeagues.length === 0 && (
-            <Typography sx={{ color: 'text.secondary', textAlign: 'center', py: 4 }}>No public leagues yet — be the first to create one!</Typography>
+
+          {joinableLeagues.length > 0 && (
+            <Typography component="h2" sx={{ pt: 2, fontWeight: 700 }}>Public leagues you can join</Typography>
           )}
-          {publicLeagues.map(league => (
-            <LeagueCard
-              key={league.oid}
-              league={league}
-              isMember={myLeagueIds.has(league.oid)}
-              isOwner={league.ownerId === currentUserOid}
-              onOpen={() => setSelectedLeagueId(league.oid)}
-              onJoin={myLeagueIds.has(league.oid) ? undefined : () => handleJoinPublic(league.oid)}
-            />
+          {joinableLeagues.map(league => (
+            <LeagueCard key={league.oid} league={league} isOwner={false} onJoin={() => handleJoinPublic(league.oid)} />
           ))}
         </Stack>
       )}
 
-      <CreateLeagueDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreated={handleCreated} />
-      <JoinLeagueDialog open={joinOpen} onClose={() => setJoinOpen(false)} onJoined={handleJoinedByCode} />
+      <CreateLeagueDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreated={enterLeague} />
+      <JoinLeagueDialog open={joinOpen} onClose={() => setJoinOpen(false)} onJoined={enterLeague} />
     </Box>
   );
 }

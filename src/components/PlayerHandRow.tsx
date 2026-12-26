@@ -94,6 +94,7 @@ export default function PlayerHandRow({
               <IconButton
                 size="small"
                 onClick={onWinnerSelect}
+                data-tour="winner"
                 sx={{ color: playerHand.isWinner ? '#c9920a' : 'text.disabled', p: '2px' }}
               >
                 <TrophyIcon filled={playerHand.isWinner} style={{ width: '1.125rem', height: '1.125rem' }} />

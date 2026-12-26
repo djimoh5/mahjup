@@ -65,7 +65,7 @@ export class LeagueService extends BaseService {
             if (!patch.title.trim()) return new ApiResponse(false, null, 'title is required');
             league.title = patch.title.trim();
         }
-        if (patch.description !== undefined) league.description = patch.description?.trim() || undefined;
+        if (patch.description !== undefined) league.description = patch.description?.trim() || null;
         if (patch.visibility !== undefined) league.visibility = patch.visibility;
         if (patch.sessionPermission !== undefined) league.sessionPermission = patch.sessionPermission;
 
@@ -79,7 +79,7 @@ export class LeagueService extends BaseService {
         if (league.ownerId !== ownerId) return new ApiResponse(false, null, 'forbidden');
 
         const sessions = await this.mahjSessionRepository.getByLeague(leagueId);
-        await Promise.all(sessions.map(s => this.mahjSessionRepository.save({ ...s, leagueId: undefined, leagueRequestStatus: undefined })));
+        await Promise.all(sessions.map(s => this.mahjSessionRepository.save({ ...s, leagueId: null, leagueRequestStatus: null })));
 
         await this.leagueMembershipRepository.removeByLeague(leagueId);
         await this.leagueRepository.remove(leagueId);
@@ -222,7 +222,7 @@ export class LeagueService extends BaseService {
         }
 
         session.leagueId = league.oid;
-        session.leagueRequestStatus = undefined;
+        session.leagueRequestStatus = null;
         await this.mahjSessionRepository.save(session);
         return new ApiResponse(true, null);
     }
@@ -243,8 +243,8 @@ export class LeagueService extends BaseService {
             await this.leagueAddRequestRepository.save(pendingRequest);
         }
 
-        session.leagueId = undefined;
-        session.leagueRequestStatus = undefined;
+        session.leagueId = null; // null, not undefined: the Mongo client ignores undefined, so the old value would stay
+        session.leagueRequestStatus = null;
         await this.mahjSessionRepository.save(session);
         return new ApiResponse(true, null);
     }
@@ -302,8 +302,8 @@ export class LeagueService extends BaseService {
 
         const session = await this.mahjSessionRepository.getByOid(request.sessionId as string);
         if (session) {
-            session.leagueId = undefined;
-            session.leagueRequestStatus = undefined;
+            session.leagueId = null; // null, not undefined: the Mongo client ignores undefined, so the old value would stay
+            session.leagueRequestStatus = null;
             await this.mahjSessionRepository.save(session);
         }
 
@@ -316,7 +316,7 @@ export class LeagueService extends BaseService {
         if (league.ownerId !== userId) return new ApiResponse(false, null, 'forbidden');
 
         const allSessions = await this.mahjSessionRepository.getByLeague(leagueId);
-        const sessions = allSessions.filter(s => s.leagueRequestStatus === undefined || s.leagueRequestStatus === 'approved');
+        const sessions = allSessions.filter(s => !s.leagueRequestStatus || s.leagueRequestStatus === 'approved');
         const sessionIds = sessions.map(s => s.oid as string);
         const records = sessionIds.length ? await this.gameRepository.getBySessions(sessionIds) : [];
 

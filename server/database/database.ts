@@ -76,7 +76,9 @@ export class Database {
                     resolve(true);
                 }
                 catch(e) {
-                    console.log(`Error occurred connecting to ${type} DB`, connection, e);
+                    // console.error, as console.log is silenced in release. Never log the connection: it holds the password.
+                    console.error(`Error occurred connecting to ${type} DB`, connection.ip, connection.db, e);
+                    delete Database.openPromises[connectionKey]; // let the next open() retry
                     resolve(false);
                 }
             });

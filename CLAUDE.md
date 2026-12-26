@@ -40,7 +40,7 @@ A React 18 SPA built with Vite for tracking Mahjong game statistics.
 - [src/components/](src/components/) — four tabs: `TrackerTab` (session/game log), `ReferenceTab` (hand lookup), `SummaryTab` (stats); per-game editors: `GameRow` (desktop table row), `GameCardMobile` (mobile card)
 - [src/services/](src/services/) — thin fetch wrappers (`base.service.ts` handles auth headers and token refresh); one service per domain (auth, game, mahj-session, user)
 
-The Vite dev server proxies `/api/*` to `http://localhost:8080` (`vite.config.ts`). In production the API base URL comes from `VITE_API_BASE_URL`.
+The Vite dev server proxies `/api/*` to `http://localhost:8080` (`vite.config.ts`). If 8080 is taken, the backend falls back to 8888 and Vite follows it automatically (via `node_modules/.mahjup-api-port`, written by the backend on startup). Set `API_PORT` to override. In production the API base URL comes from `VITE_API_BASE_URL`.
 
 ### Backend (`server/`)
 

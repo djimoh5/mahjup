@@ -3,6 +3,7 @@ export class BaseConfig {
 
     static SERVER_NAME = 'local';
     static SERVER_PORT = 8080;
+    static FALLBACK_SERVER_PORT = 8888;
     static REMOTE_SERVER_PORT = 3000;
     static FORCE_ENABLE_CONSOLE_LOG = false;
 

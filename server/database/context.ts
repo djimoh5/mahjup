@@ -7,8 +7,6 @@ import { Common } from '../utility/common';
 import { Filter } from 'mongodb';
 
 export class DatabaseContext implements IDatabaseContext {
-	protected collection: Collection;
-	protected auditCollection?: Collection;
 	private databaseOpenedPromise: Promise<any>;
 	private dbType: DatabaseConnection;
 	private auditLogRequests: { promise: Promise<any>, id: uniqueid }[] = [];
@@ -22,33 +20,21 @@ export class DatabaseContext implements IDatabaseContext {
 		}
 		
 		this.dbType = options.connection || DatabaseConnection.APP;
-		if (Database.getMongo(this.dbType)) {
-			this.initCollection(collectionName);
-		}
-		else {
-			this.databaseOpenedPromise = Database.open(this.dbType);
+		this.databaseOpenedPromise = Database.open(this.dbType);
 
-			this.databaseOpenedPromise.then((connected) => {
-				if (connected){
-					this.initCollection(collectionName);
-				}
-			});
+		if (!options.disableAuditLogs) {
+			Database.open(DatabaseConnection.AUDIT);
 		}
 	}
 
-	private initCollection(collectionName: string) {
-		this.collection = Database.getMongo(this.dbType).collection(collectionName);
+	// Collections are looked up on use, so a connection that failed at first and was
+	// reopened later is picked up. Both are undefined while their database is not connected.
+	protected get collection(): Collection {
+		return Database.getMongo(this.dbType)?.collection(this.collectionName);
+	}
 
-		if (!this.options.disableAuditLogs) {
-			if (Database.getMongo(DatabaseConnection.AUDIT)) {
-				this.auditCollection = Database.getMongo(DatabaseConnection.AUDIT).collection(`audit.${collectionName}`);
-			}
-			else {
-				Database.open(DatabaseConnection.AUDIT).then(() => {
-					this.auditCollection = Database.getMongo(DatabaseConnection.AUDIT).collection(`audit.${collectionName}`);
-				});
-			}
-		}
+	protected get auditCollection(): Collection | undefined {
+		return this.options.disableAuditLogs ? undefined : Database.getMongo(DatabaseConnection.AUDIT)?.collection(`audit.${this.collectionName}`);
 	}
 
 	private async auditLog(query: any, data: DBModel, auditUserId: string): Promise<{ isUpdate: boolean }> {
@@ -67,7 +53,8 @@ export class DatabaseContext implements IDatabaseContext {
 			if (currObj) {
 				isUpdate = true;
 
-				if (!this.auditCollection){
+				const auditCollection = this.auditCollection;
+				if (!auditCollection){
 					return { isUpdate: isUpdate };
 				}
 
@@ -80,7 +67,8 @@ export class DatabaseContext implements IDatabaseContext {
 				currObj.og_id = currObj._id;
 				delete currObj._id;
 				const uniqueAuditPromise = { promise: null, id: Common.uniqueId() };
-				uniqueAuditPromise.promise = this.auditCollection.insertOne(currObj);
+				// a failed audit write must not take down the request (or the process) that triggered it
+				uniqueAuditPromise.promise = auditCollection.insertOne(currObj).catch(err => console.error(`audit write failed for ${this.collectionName}`, err));
 				this.auditLogRequests.push(uniqueAuditPromise);
 				uniqueAuditPromise.promise.then(() => {
 					this.auditLogRequests.splice(this.auditLogRequests.findIndex(i => i.id === uniqueAuditPromise.id), 1);

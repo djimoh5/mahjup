@@ -24,6 +24,8 @@ import SummaryTab from './components/SummaryTab';
 import AiSummaryTab from './components/AiSummaryTab';
 import LeaguesTab from './components/LeaguesTab';
 import AdminApp from './components/AdminApp';
+import GuidedTour from './components/GuidedTour';
+import { hasSeenTutorial, markTutorialSeen } from './utils/tutorial';
 
 export type Tab = 'tracker' | 'hands' | 'summary' | 'aiSummary' | 'leagues';
 
@@ -100,6 +102,26 @@ export default function App() {
   }, []);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourSessionOid, setTourSessionOid] = useState<string | null>(null);
+
+  // First visit only, and not until the name prompt in Header is out of the way
+  const hasName = !!(user?.profile?.firstName || user?.profile?.lastName);
+  useEffect(() => {
+    if (user && hasName && !hasSeenTutorial(user.oid)) openTour();
+  }, [user?.oid, hasName]);
+
+  function openTour() {
+    setTourSessionOid(null);
+    setTourOpen(true);
+    navigate(TAB_PATHS.tracker);
+  }
+
+  function closeTour() {
+    if (user) markTutorialSeen(user.oid);
+    setTourOpen(false);
+    navigate(TAB_PATHS.tracker);
+  }
 
   useEffect(() => {
     if (!user) return;
@@ -160,11 +182,13 @@ export default function App() {
   }
 
   function handleLogout() {
+    setTourOpen(false);
     authService.logout();
     setUser(null);
     setSessions([]);
     setRecords([]);
     setUsers([]);
+    setMyLeagues([]);
     navigate('/', { replace: true });
   }
 
@@ -196,6 +220,7 @@ export default function App() {
     setSessions(prev => [newSession, ...prev]);
     setPendingSessionOids(prev => new Set([...prev, newSession.oid]));
     setNewestSessionId(newSession.oid);
+    if (tourOpen && !sessions.some(s => s.oid === tourSessionOid)) setTourSessionOid(newSession.oid);
   }
 
   async function saveNewSession(oid: string, patch: Partial<MahjSession>): Promise<{ error?: string }> {
@@ -332,6 +357,10 @@ export default function App() {
     return { msg };
   }
 
+  function detachLeague(leagueId: string) {
+    setSessions(prev => prev.map(s => s.leagueId === leagueId ? { ...s, leagueId: undefined, leagueRequestStatus: undefined } : s));
+  }
+
   async function removeSessionFromLeague(sessionId: string): Promise<{ error?: string }> {
     const { error } = await leagueService.removeSession(sessionId);
     if (error) return { error };
@@ -399,7 +428,18 @@ export default function App() {
         onLogout={handleLogout}
         onUserUpdate={handleUserUpdate}
         onUserAdded={handleUserAdded}
+        onOpenTutorial={openTour}
       />
+      {tourOpen && (
+        <GuidedTour
+          session={sessions.find(s => s.oid === tourSessionOid)}
+          isPending={!!tourSessionOid && pendingSessionOids.has(tourSessionOid)}
+          games={records.filter(r => r.sessionId === tourSessionOid)}
+          activeTab={activeTab}
+          onClose={closeTour}
+          onDeleteSession={deleteSession}
+        />
+      )}
       <Box component="main" sx={{ flexGrow: 1 }}>
         <Box sx={{ display: activeTab !== 'tracker' ? 'none' : 'block' }}>
           <TrackerTab
@@ -411,6 +451,7 @@ export default function App() {
             usersMap={usersMap}
             currentUserOid={user!.oid}
             onAddSession={addSession}
+            onOpenTutorial={openTour}
             onSaveNewSession={saveNewSession}
             onCancelNewSession={cancelNewSession}
             onUpdateSession={updateSession}
@@ -445,9 +486,17 @@ export default function App() {
             onAnalysisDeleted={deleteAnalysis}
           />
         </Box>
-        <Box sx={{ display: activeTab !== 'leagues' ? 'none' : 'block' }}>
-          <LeaguesTab currentUserOid={user!.oid} />
-        </Box>
+        {/* Mounted on demand so standings are fresh after changes made in the tracker */}
+        {activeTab === 'leagues' && (
+          <LeaguesTab
+            currentUserOid={user!.oid}
+            sessions={sortedSessions.filter(s => !pendingSessionOids.has(s.oid))}
+            myLeagues={myLeagues}
+            onMyLeaguesChange={setMyLeagues}
+            onAddSession={addSessionToLeague}
+            onLeagueDeleted={detachLeague}
+          />
+        )}
       </Box>
     </Box>
     </Box>

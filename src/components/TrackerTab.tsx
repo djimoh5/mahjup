@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import type { MahjSession } from '../../model/mahj-session.model';
 import type { GameRecord, PlayerHand } from '../../model/game.model';
 import type { UserSummary } from '../../model/user.model';
@@ -18,6 +19,7 @@ interface TrackerTabProps {
   usersMap: Record<string, UserSummary>;
   currentUserOid: string;
   onAddSession: () => void;
+  onOpenTutorial: () => void;
   onSaveNewSession: (oid: string, patch: Partial<MahjSession>) => Promise<{ error?: string }>;
   onCancelNewSession: (oid: string) => void;
   onUpdateSession: (oid: string, patch: Partial<MahjSession>) => Promise<{ error?: string }>;
@@ -36,7 +38,7 @@ interface TrackerTabProps {
 
 export default function TrackerTab({
   sessions, records, newestSessionId, pendingSessionOids, users, usersMap, currentUserOid,
-  onAddSession, onSaveNewSession, onCancelNewSession, onUpdateSession, onDeleteSession,
+  onAddSession, onOpenTutorial, onSaveNewSession, onCancelNewSession, onUpdateSession, onDeleteSession,
   onAddGame, onUpdate, onDelete, onUserAdded,
   onSavePlayerHand, onRefresh, isRefreshing,
   myLeagues, onAddToLeague, onRemoveFromLeague,
@@ -57,7 +59,7 @@ export default function TrackerTab({
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'space-between',
-          mb: 3,
+          mb: 1.5,
           gap: 2,
         }}
       >
@@ -65,6 +67,7 @@ export default function TrackerTab({
           variant="contained"
           color="primary"
           onClick={onAddSession}
+          data-tour="new-session"
           startIcon={<PlusIcon style={{ width: '1.25rem', height: '1.25rem' }} />}
         >
           New Session
@@ -97,6 +100,10 @@ export default function TrackerTab({
         </Button>
       </Box>
 
+      <Typography sx={{ mb: 2, fontSize: '0.875rem', color: 'rgba(0,0,0,0.7)' }}>
+        A <strong>session</strong> is one get-together, like a Tuesday mahj night. Each session holds all the games you play that day.
+      </Typography>
+
       <Stack spacing={2}>
         {sessions.length === 0 && (
           <Box
@@ -111,7 +118,11 @@ export default function TrackerTab({
               backdropFilter: 'blur(8px)',
             }}
           >
-            No sessions yet — click "New Session" to schedule your first Mahj gathering.
+            <Typography sx={{ fontWeight: 600, color: 'text.primary', mb: 0.5 }}>No sessions yet</Typography>
+            Click "New Session" and pick a date. We'll add your first game, and you can add another each time you play a new hand.
+            <Box sx={{ mt: 1.5 }}>
+              <Button size="small" onClick={onOpenTutorial}>See how it works</Button>
+            </Box>
           </Box>
         )}
         {sessions.map(session => {

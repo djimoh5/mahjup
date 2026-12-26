@@ -1,98 +1,86 @@
 import { useEffect, useState } from 'react';
-import Box from '@mui/material/Box';
-import Paper from '@mui/material/Paper';
-import Typography from '@mui/material/Typography';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import Chip from '@mui/material/Chip';
-import Stack from '@mui/material/Stack';
-import Tabs from '@mui/material/Tabs';
-import Tab from '@mui/material/Tab';
-import TextField from '@mui/material/TextField';
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
-import Divider from '@mui/material/Divider';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
-import Avatar from '@mui/material/Avatar';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
+import ListItemText from '@mui/material/ListItemText';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
 import { leagueService, type LeagueMember, type LeagueAddRequestView } from '../services/league.service';
-import { LeagueVisibility, LeagueSessionPermission } from '../../model/league.model';
-import type { League, LeagueMembership, LeagueStats } from '../../model/league.model';
-import { PencilIcon, TrashIcon, CheckCircleIcon } from './icons/Icons';
+import { LeagueSessionPermission } from '../../model/league.model';
+import type { League, LeagueStats } from '../../model/league.model';
+import type { MahjSession } from '../../model/mahj-session.model';
+import { formatSessionDate } from '../utils/session';
+import LeagueSettingsDialog from './LeagueSettingsDialog';
+import { PlusIcon } from './icons/Icons';
 
-function displayName(u?: { username: string; firstName?: string; lastName?: string }): string {
-  if (!u) return 'a member';
-  if (u.firstName || u.lastName) return [u.firstName, u.lastName].filter(Boolean).join(' ');
-  return u.username;
+function displayName(u?: { username?: string; firstName?: string; lastName?: string }): string {
+  return [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.username || 'Unknown player';
 }
+
+function sessionLabel(session?: MahjSession): string {
+  if (!session) return 'Session';
+  return session.title || formatSessionDate(session.dateTime);
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+const sectionSx = { p: '1.25rem', borderRadius: '1rem', border: '1px solid rgba(242,171,164,0.4)' };
 
 interface Props {
   leagueId: string;
   currentUserOid: string;
+  sessions: MahjSession[];
+  onAddSession: (sessionId: string, leagueId: string) => Promise<{ error?: string; msg?: string }>;
   onBack: () => void;
   onLeagueDeleted: () => void;
-  onLeagueLeft: () => void;
 }
 
-type DetailTab = 'members' | 'requests' | 'stats';
-
-const PERMISSION_LABEL: Record<LeagueSessionPermission, string> = {
-  [LeagueSessionPermission.OwnerOnly]: 'Owner only',
-  [LeagueSessionPermission.RequiresApproval]: 'Needs approval',
-  [LeagueSessionPermission.Open]: 'Open to all members',
-};
-
-export default function LeagueDetailPage({ leagueId, currentUserOid, onBack, onLeagueDeleted, onLeagueLeft }: Props) {
+export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, onAddSession, onBack, onLeagueDeleted }: Props) {
   const [league, setLeague] = useState<League | null>(null);
-  const [membership, setMembership] = useState<LeagueMembership | null>(null);
   const [members, setMembers] = useState<LeagueMember[]>([]);
-  const [stats, setStats] = useState<LeagueStats | null>(null);
-  const [requests, setRequests] = useState<LeagueAddRequestView[]>([]);
+  const [stats, setStats] = useState<LeagueStats | null>(null);           // owner only
+  const [requests, setRequests] = useState<LeagueAddRequestView[]>([]);   // owner only
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<DetailTab>('members');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteLoading, setInviteLoading] = useState(false);
-  const [inviteError, setInviteError] = useState('');
-  const [inviteSuccess, setInviteSuccess] = useState(false);
+  const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirm, setConfirm] = useState<'delete' | 'leave' | null>(null);
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState('');
-  const [editDescription, setEditDescription] = useState('');
-  const [editVisibility, setEditVisibility] = useState<LeagueVisibility>(LeagueVisibility.Public);
-  const [editPermission, setEditPermission] = useState<LeagueSessionPermission>(LeagueSessionPermission.OwnerOnly);
-  const [savingEdit, setSavingEdit] = useState(false);
+  const isOwner = league?.ownerId === currentUserOid;
 
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busyAction, setBusyAction] = useState(false);
-
-  const isOwner = !!league && league.ownerId === currentUserOid;
+  async function loadOwnerData() {
+    const [statsResult, requestsResult] = await Promise.all([
+      leagueService.getStats(leagueId),
+      leagueService.getRequests(leagueId),
+    ]);
+    if (statsResult.stats) setStats(statsResult.stats);
+    if (!requestsResult.error) setRequests(requestsResult.requests);
+    const err = statsResult.error ?? requestsResult.error;
+    if (err) setError(err);
+  }
 
   async function load() {
-    setLoading(true);
-    setError('');
-    const [{ league: fetchedLeague, membership: fetchedMembership, error: leagueErr }, { members: fetchedMembers }] = await Promise.all([
+    const [leagueResult, membersResult] = await Promise.all([
       leagueService.getLeague(leagueId),
       leagueService.getMembers(leagueId),
     ]);
-    if (!fetchedLeague) {
-      setError(leagueErr ?? 'Failed to load league');
-      setLoading(false);
-      return;
-    }
-    setLeague(fetchedLeague);
-    setMembership(fetchedMembership);
-    setMembers(fetchedMembers);
+    setLeague(leagueResult.league);
+    setMembers(membersResult.members);
+    setError(leagueResult.error ?? membersResult.error ?? '');
+    if (leagueResult.league?.ownerId === currentUserOid) await loadOwnerData();
     setLoading(false);
   }
 
@@ -100,299 +88,213 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, onBack, onL
     load();
   }, [leagueId]);
 
-  useEffect(() => {
-    if (!league || !isOwner) return;
-    if (tab === 'stats') {
-      leagueService.getStats(leagueId).then(({ stats }) => setStats(stats));
-    } else if (tab === 'requests') {
-      leagueService.getRequests(leagueId).then(({ requests }) => setRequests(requests));
-    }
-  }, [tab, league, isOwner]);
-
-  function handleOpenEdit() {
-    if (!league) return;
-    setEditTitle(league.title);
-    setEditDescription(league.description ?? '');
-    setEditVisibility(league.visibility);
-    setEditPermission(league.sessionPermission);
-    setIsEditing(true);
-  }
-
-  async function handleSaveEdit() {
-    if (!league || !editTitle.trim()) return;
-    setSavingEdit(true);
-    const { league: updated, error: err } = await leagueService.update(league.oid, {
-      title: editTitle.trim(),
-      description: editDescription.trim() || undefined,
-      visibility: editVisibility,
-      sessionPermission: editPermission,
-    });
-    setSavingEdit(false);
-    if (updated) {
-      setLeague(updated);
-      setIsEditing(false);
-    } else {
-      setError(err ?? 'Failed to save changes');
-    }
+  /** Runs one action at a time and reports how it went. Resolves to whether it worked. */
+  async function run(action: () => Promise<{ error?: string }>, successNotice = ''): Promise<boolean> {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const { error: err } = await action();
+    setBusy(false);
+    if (err) setError(err);
+    else setNotice(successNotice);
+    return !err;
   }
 
   async function handleInvite() {
-    if (!league || !inviteEmail.trim()) return;
-    setInviteLoading(true);
-    setInviteError('');
-    setInviteSuccess(false);
-    const { error: err } = await leagueService.invite(league.oid, inviteEmail.trim());
-    setInviteLoading(false);
-    if (err) {
-      setInviteError(err);
-      return;
+    const email = inviteEmail.trim();
+    if (!email || busy) return;
+    if (await run(() => leagueService.invite(leagueId, email), `Invite sent to ${email}.`)) setInviteEmail('');
+  }
+
+  async function handleCopyCode() {
+    if (!league) return;
+    try {
+      await navigator.clipboard.writeText(league.joinCode);
+      setNotice('Join code copied.');
+    } catch {
+      setError('Could not copy the code. You can select it and copy it yourself.');
     }
-    setInviteSuccess(true);
-    setInviteEmail('');
   }
 
-  async function handleDelete() {
-    if (!league) return;
-    setBusyAction(true);
-    const { error: err } = await leagueService.remove(league.oid);
-    setBusyAction(false);
-    if (err) {
-      setError(err);
-      return;
-    }
-    onLeagueDeleted();
+  async function handleAddSession(session: MahjSession) {
+    setAddAnchor(null);
+    let pendingMsg: string | undefined;
+    const added = await run(async () => {
+      const result = await onAddSession(session.oid, leagueId);
+      pendingMsg = result.msg;
+      return result;
+    });
+    if (!added) return;
+    setNotice(pendingMsg || `${sessionLabel(session)} was added to the league.`);
+    if (isOwner) loadOwnerData();
   }
 
-  async function handleLeave() {
-    if (!league) return;
-    setBusyAction(true);
-    const { error: err } = await leagueService.leave(league.oid);
-    setBusyAction(false);
-    if (err) {
-      setError(err);
-      return;
-    }
-    onLeagueLeft();
+  async function handleRequest(requestId: string, approve: boolean) {
+    await run(() => approve ? leagueService.approveRequest(leagueId, requestId) : leagueService.rejectRequest(leagueId, requestId));
+    loadOwnerData();
   }
 
-  async function handleApprove(requestId: string) {
-    if (!league) return;
-    await leagueService.approveRequest(league.oid, requestId);
-    const { requests: fresh } = await leagueService.getRequests(league.oid);
-    setRequests(fresh);
+  async function handleConfirmed() {
+    const action = confirm;
+    const done = await run(() => action === 'delete' ? leagueService.remove(leagueId) : leagueService.leave(leagueId));
+    setConfirm(null);
+    if (!done) return;
+    if (action === 'delete') onLeagueDeleted();
+    else onBack();
   }
 
-  async function handleReject(requestId: string) {
-    if (!league) return;
-    await leagueService.rejectRequest(league.oid, requestId);
-    const { requests: fresh } = await leagueService.getRequests(league.oid);
-    setRequests(fresh);
-  }
+  const backButton = <Button onClick={onBack} sx={{ mb: 1.5 }}>&larr; All leagues</Button>;
 
   if (loading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
-        <CircularProgress size={32} />
-      </Box>
-    );
+    return <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={32} /></Box>;
   }
 
   if (!league) {
-    return (
-      <Stack spacing={2}>
-        <Alert severity="error">{error || 'League not found'}</Alert>
-        <Button onClick={onBack} sx={{ alignSelf: 'flex-start' }}>Back to Leagues</Button>
-      </Stack>
-    );
+    return <Box>{backButton}<Alert severity="error">{error || 'League not found'}</Alert></Box>;
   }
+
+  const canAddSession = isOwner || league.sessionPermission !== LeagueSessionPermission.OwnerOnly;
+  const availableSessions = sessions.filter(s => s.userId === currentUserOid && !s.leagueId);
+  const statsByUser = new Map((stats?.members ?? []).map(m => [m.userId as string, m]));
+  // Stats arrive ranked by wins
+  const rank = new Map((stats?.members ?? []).map((m, i) => [m.userId as string, i]));
+  const rankedMembers = [...members].sort((a, b) => (rank.get(a.oid) ?? 0) - (rank.get(b.oid) ?? 0));
 
   return (
     <Box>
-      <Button onClick={onBack} sx={{ mb: 2, textTransform: 'none' }}>&larr; Back to Leagues</Button>
+      {backButton}
 
-      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-
-      <Paper sx={{ p: '1.5rem', borderRadius: '1rem', border: '1px solid rgba(242,171,164,0.4)', mb: 3 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2 }}>
-          <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="h6" sx={{ fontWeight: 700 }}>{league.title}</Typography>
-              {isOwner && <Chip label="Owner" size="small" />}
-              <Chip label={league.visibility === LeagueVisibility.Private ? 'Private' : 'Public'} size="small" variant="outlined" />
-            </Box>
-            {league.description && (
-              <Typography sx={{ color: 'text.secondary', mt: 0.5 }}>{league.description}</Typography>
-            )}
-            <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary', mt: 1 }}>
-              {league.memberCount} member{league.memberCount === 1 ? '' : 's'} &bull; Adding sessions: {PERMISSION_LABEL[league.sessionPermission]}
-            </Typography>
+      <Stack spacing={2}>
+        <Paper sx={sectionSx}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
+            <Typography component="h2" variant="h6" sx={{ fontWeight: 700, minWidth: 0, overflowWrap: 'anywhere' }}>{league.title}</Typography>
+            {isOwner && <Button size="small" onClick={() => setSettingsOpen(true)} sx={{ flexShrink: 0 }}>Settings</Button>}
           </Box>
-          {isOwner && (
-            <Stack direction="row" spacing={1}>
-              <IconButton size="small" onClick={handleOpenEdit}><PencilIcon style={{ width: 18, height: 18 }} /></IconButton>
-              <IconButton size="small" onClick={() => setConfirmDelete(true)} sx={{ color: 'error.main' }}>
-                <TrashIcon style={{ width: 18, height: 18 }} />
-              </IconButton>
-            </Stack>
-          )}
-        </Box>
+          {league.description && <Typography sx={{ color: 'text.secondary' }}>{league.description}</Typography>}
 
-        {isOwner && (
-          <>
-            <Divider sx={{ my: 2 }} />
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
-              <Box>
-                <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>Join code</Typography>
-                <Typography sx={{ fontWeight: 700, letterSpacing: '0.1em', fontFamily: 'monospace' }}>{league.joinCode}</Typography>
-              </Box>
-              <Box sx={{ flexGrow: 1, display: 'flex', gap: 1, width: '100%' }}>
-                <TextField
-                  size="small"
-                  placeholder="Invite by email"
-                  value={inviteEmail}
-                  onChange={e => setInviteEmail(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') handleInvite(); }}
-                  fullWidth
-                />
-                <Button
-                  variant="outlined"
-                  onClick={handleInvite}
-                  disabled={inviteLoading || !inviteEmail.trim()}
-                  sx={{ flexShrink: 0 }}
-                >
-                  {inviteLoading ? <CircularProgress size={16} /> : 'Invite'}
-                </Button>
-              </Box>
-            </Stack>
-            {inviteError && <Alert severity="error" sx={{ mt: 1 }}>{inviteError}</Alert>}
-            {inviteSuccess && <Alert severity="success" sx={{ mt: 1 }}>Invite sent!</Alert>}
-          </>
-        )}
-
-        {!isOwner && membership && (
-          <>
-            <Divider sx={{ my: 2 }} />
-            <Button color="error" variant="outlined" size="small" onClick={handleLeave} disabled={busyAction}>
-              Leave League
-            </Button>
-          </>
-        )}
-      </Paper>
-
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
-        <Tab label="Members" value="members" />
-        {isOwner && <Tab label="Pending Requests" value="requests" />}
-        {isOwner && <Tab label="Statistics" value="stats" />}
-      </Tabs>
-
-      {tab === 'members' && (
-        <Stack spacing={1}>
-          {members.map(m => (
-            <Paper key={m.oid} sx={{ p: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, borderRadius: '0.75rem' }}>
-              <Avatar sx={{ width: 32, height: 32, fontSize: '0.8125rem' }}>
-                {displayName(m)[0]?.toUpperCase() ?? '?'}
-              </Avatar>
-              <Typography sx={{ flexGrow: 1 }}>{displayName(m)}</Typography>
-              {m.role === 'owner' && <Chip label="Owner" size="small" />}
-            </Paper>
-          ))}
-        </Stack>
-      )}
-
-      {tab === 'requests' && isOwner && (
-        <Stack spacing={1}>
-          {requests.length === 0 && (
-            <Typography sx={{ color: 'text.secondary', fontSize: '0.875rem' }}>No pending requests.</Typography>
-          )}
-          {requests.map(r => (
-            <Paper key={r.request.oid} sx={{ p: 1.5, display: 'flex', alignItems: 'center', gap: 1.5, borderRadius: '0.75rem' }}>
-              <Box sx={{ flexGrow: 1 }}>
-                <Typography sx={{ fontWeight: 600 }}>{r.session?.title || r.session?.dateTime || 'Session'}</Typography>
-                <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
-                  Requested by {displayName(r.requestedByUser)}
-                </Typography>
-              </Box>
-              <Button size="small" onClick={() => handleApprove(r.request.oid)} startIcon={<CheckCircleIcon style={{ width: 16, height: 16 }} />}>
-                Approve
-              </Button>
-              <Button size="small" color="error" onClick={() => handleReject(r.request.oid)}>Reject</Button>
-            </Paper>
-          ))}
-        </Stack>
-      )}
-
-      {tab === 'stats' && isOwner && (
-        <Paper sx={{ borderRadius: '1rem', overflow: 'hidden' }}>
-          {!stats ? (
-            <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress size={24} /></Box>
-          ) : (
+          {canAddSession ? (
             <>
-              <Box sx={{ p: 2, display: 'flex', gap: 3 }}>
-                <Typography sx={{ fontSize: '0.875rem' }}><strong>{stats.sessionCount}</strong> sessions</Typography>
-                <Typography sx={{ fontSize: '0.875rem' }}><strong>{stats.gameCount}</strong> games</Typography>
-              </Box>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Player</TableCell>
-                    <TableCell align="right">Games</TableCell>
-                    <TableCell align="right">Wins</TableCell>
-                    <TableCell align="right">Win Rate</TableCell>
-                    <TableCell align="right">Avg Win Points</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {stats.members.map(m => (
-                    <TableRow key={m.userId}>
-                      <TableCell>{m.firstName || m.lastName ? `${m.firstName ?? ''} ${m.lastName ?? ''}`.trim() : m.username}</TableCell>
-                      <TableCell align="right">{m.gamesPlayed}</TableCell>
-                      <TableCell align="right">{m.wins}</TableCell>
-                      <TableCell align="right">{m.winRate}%</TableCell>
-                      <TableCell align="right">{m.avgWinPoints}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <Button
+                variant="contained"
+                onClick={e => setAddAnchor(e.currentTarget)}
+                disabled={busy || availableSessions.length === 0}
+                startIcon={<PlusIcon style={{ width: '1.25rem', height: '1.25rem' }} />}
+                sx={{ mt: 2 }}
+              >
+                Add a Session
+              </Button>
+              <Typography sx={{ mt: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
+                {availableSessions.length > 0
+                  ? 'Pick one of your sessions, and all its games count toward this league.'
+                  : 'You have no sessions left to add. Create one in My Tracker first.'}
+              </Typography>
+              <Menu anchorEl={addAnchor} open={!!addAnchor} onClose={() => setAddAnchor(null)} slotProps={{ paper: { sx: { maxHeight: 320 } } }}>
+                {availableSessions.map(s => (
+                  <MenuItem key={s.oid} onClick={() => handleAddSession(s)}>
+                    <ListItemText primary={sessionLabel(s)} secondary={s.title ? formatSessionDate(s.dateTime) : undefined} />
+                  </MenuItem>
+                ))}
+              </Menu>
             </>
+          ) : (
+            <Typography sx={{ mt: 1, fontSize: '0.875rem', color: 'text.secondary' }}>The league owner adds the sessions here.</Typography>
           )}
         </Paper>
+
+        {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+        {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
+
+        {requests.length > 0 && (
+          <Paper sx={sectionSx}>
+            <Typography component="h3" sx={{ fontWeight: 700 }}>Waiting for your OK</Typography>
+            {requests.map(r => (
+              <Box key={r.request.oid} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1 }}>
+                <Typography sx={{ flex: '1 1 12rem', fontSize: '0.9375rem' }}>
+                  {displayName(r.requestedByUser)} wants to add {sessionLabel(r.session)}
+                </Typography>
+                <Button size="small" variant="outlined" onClick={() => handleRequest(r.request.oid, true)} disabled={busy}>Approve</Button>
+                <Button size="small" color="error" onClick={() => handleRequest(r.request.oid, false)} disabled={busy}>Decline</Button>
+              </Box>
+            ))}
+          </Paper>
+        )}
+
+        <Paper sx={sectionSx}>
+          <Typography component="h3" sx={{ fontWeight: 700 }}>{isOwner ? 'Standings' : 'Members'}</Typography>
+          {stats && (
+            <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
+              {plural(stats.gameCount, 'game')} from {plural(stats.sessionCount, 'session')}. Only you can see these results.
+            </Typography>
+          )}
+          {rankedMembers.map(m => {
+            const s = statsByUser.get(m.oid);
+            return (
+              <Box key={m.oid} sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.25, borderTop: '1px solid rgba(242,171,164,0.4)', '&:first-of-type': { mt: 1 } }}>
+                <Typography sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {displayName(m)}
+                  {m.role === 'owner' && <Typography component="span" sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}> (owner)</Typography>}
+                </Typography>
+                {s && (
+                  <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
+                    <Typography sx={{ fontWeight: 700 }}>{plural(s.wins, 'win')}</Typography>
+                    <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
+                      {s.gamesPlayed > 0 ? `${plural(s.gamesPlayed, 'game')}, ${s.winRate}% won` : 'No games yet'}
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
+            );
+          })}
+        </Paper>
+
+        {isOwner && (
+          <Paper sx={sectionSx}>
+            <Typography component="h3" sx={{ fontWeight: 700 }}>Invite people</Typography>
+            <Typography sx={{ fontSize: '0.875rem', color: 'text.secondary', mb: 1.5 }}>Share this code, or send an email invite.</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
+              <Typography sx={{ fontWeight: 700, letterSpacing: '0.1em', fontFamily: 'monospace', fontSize: '1.125rem' }}>{league.joinCode}</Typography>
+              <Button size="small" onClick={handleCopyCode}>Copy</Button>
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <TextField
+                type="email"
+                label="Email address"
+                value={inviteEmail}
+                onChange={e => setInviteEmail(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleInvite(); }}
+                fullWidth
+              />
+              <Button variant="outlined" onClick={handleInvite} disabled={busy || !inviteEmail.trim()} sx={{ flexShrink: 0 }}>Send</Button>
+            </Box>
+          </Paper>
+        )}
+
+        {!isOwner && (
+          <Button color="error" size="small" onClick={() => setConfirm('leave')} sx={{ alignSelf: 'flex-start' }}>Leave League</Button>
+        )}
+      </Stack>
+
+      {settingsOpen && (
+        <LeagueSettingsDialog
+          league={league}
+          onClose={() => setSettingsOpen(false)}
+          onSaved={updated => { setLeague(updated); setSettingsOpen(false); }}
+          onDelete={() => { setSettingsOpen(false); setConfirm('delete'); }}
+        />
       )}
 
-      {/* Edit dialog */}
-      <Dialog open={isEditing} onClose={() => setIsEditing(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Edit League</DialogTitle>
+      <Dialog open={!!confirm} onClose={() => setConfirm(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{confirm === 'leave' ? 'Leave this league?' : 'Delete this league?'}</DialogTitle>
         <DialogContent>
-          <Stack spacing={2.5} sx={{ pt: 1 }}>
-            <TextField label="Title" value={editTitle} onChange={e => setEditTitle(e.target.value)} fullWidth />
-            <TextField label="Description" value={editDescription} onChange={e => setEditDescription(e.target.value)} fullWidth multiline minRows={2} />
-            <ToggleButtonGroup value={editVisibility} exclusive onChange={(_, v) => v && setEditVisibility(v)} fullWidth size="small">
-              <ToggleButton value={LeagueVisibility.Public}>Public</ToggleButton>
-              <ToggleButton value={LeagueVisibility.Private}>Private</ToggleButton>
-            </ToggleButtonGroup>
-            <ToggleButtonGroup value={editPermission} exclusive onChange={(_, v) => v && setEditPermission(v)} orientation="vertical" fullWidth size="small">
-              <ToggleButton value={LeagueSessionPermission.OwnerOnly} sx={{ textTransform: 'none' }}>Owner only</ToggleButton>
-              <ToggleButton value={LeagueSessionPermission.RequiresApproval} sx={{ textTransform: 'none' }}>Needs approval</ToggleButton>
-              <ToggleButton value={LeagueSessionPermission.Open} sx={{ textTransform: 'none' }}>Open to all members</ToggleButton>
-            </ToggleButtonGroup>
-          </Stack>
+          <Typography>
+            {confirm === 'leave'
+              ? "You'll need to be invited or join again to come back."
+              : "Everyone will be removed from the league. Your sessions and games are kept. This can't be undone."}
+          </Typography>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setIsEditing(false)} disabled={savingEdit}>Cancel</Button>
-          <Button variant="contained" onClick={handleSaveEdit} disabled={savingEdit || !editTitle.trim()}>
-            {savingEdit ? <CircularProgress size={16} /> : 'Save'}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Delete confirm */}
-      <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Delete League?</DialogTitle>
-        <DialogContent>
-          <Typography>This removes the league and all memberships. Sessions already logged are kept but unlinked from the league. This can't be undone.</Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirmDelete(false)} disabled={busyAction}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={handleDelete} disabled={busyAction}>Delete</Button>
+          <Button onClick={() => setConfirm(null)} disabled={busy}>Cancel</Button>
+          <Button color="error" variant="contained" onClick={handleConfirmed} disabled={busy}>{confirm === 'leave' ? 'Leave' : 'Delete'}</Button>
         </DialogActions>
       </Dialog>
     </Box>

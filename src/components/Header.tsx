@@ -34,6 +34,7 @@ interface HeaderProps {
   onLogout: () => void;
   onUserUpdate: (updated: UserAuth) => void;
   onUserAdded: (newUser: UserSummary) => void;
+  onOpenTutorial: () => void;
 }
 
 function getInitials(user: UserAuth): string {
@@ -51,7 +52,7 @@ function getDisplayName(user: UserAuth): string {
   return user.username;
 }
 
-export default function Header({ activeTab, onTabChange, isSaving, user, onLogout, onUserUpdate, onUserAdded }: HeaderProps) {
+export default function Header({ activeTab, onTabChange, isSaving, user, onLogout, onUserUpdate, onUserAdded, onOpenTutorial }: HeaderProps) {
 
   const hasName = !!(user.profile?.firstName || user.profile?.lastName);
 
@@ -245,6 +246,7 @@ export default function Header({ activeTab, onTabChange, isSaving, user, onLogou
             <Divider />
             <MenuItem onClick={handleOpenAccount}>My Account</MenuItem>
             <MenuItem onClick={handleOpenInvite}>Invite a Friend</MenuItem>
+            <MenuItem onClick={() => { handleCloseMenu(); onOpenTutorial(); }}>How MahjUp Works</MenuItem>
             <MenuItem onClick={() => { handleCloseMenu(); onLogout(); }} sx={{ color: 'error.main' }}>
               Log Out
             </MenuItem>
@@ -257,6 +259,9 @@ export default function Header({ activeTab, onTabChange, isSaving, user, onLogou
         <Tabs
           value={activeTab}
           onChange={(_, v) => onTabChange(v as AppTab)}
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
           sx={{
             px: 2,
             '& .MuiTabs-indicator': { background: '#e8877a', height: 3, borderRadius: '3px 3px 0 0' },
@@ -272,10 +277,10 @@ export default function Header({ activeTab, onTabChange, isSaving, user, onLogou
             '& .Mui-selected': { color: '#e8877a !important', fontWeight: 600 },
           }}
         >
-          <Tab label="My Tracker" value="tracker" />
+          <Tab label="My Tracker" value="tracker" data-tour="tab-tracker" />
           <Tab label="Leagues" value="leagues" />
-          <Tab label="AI Insights" value="aiSummary" />
-          <Tab label="Statistics" value="summary" />
+          <Tab label="AI Insights" value="aiSummary" data-tour="tab-aiSummary" />
+          <Tab label="Statistics" value="summary" data-tour="tab-summary" />
           <Tab label="Card Reference" value="hands" />
         </Tabs>
       </Box>
