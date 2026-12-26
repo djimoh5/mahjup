@@ -17,7 +17,7 @@ cd ../
 sh ./npm-install.sh
 
 echo "Cleaning previous build..."
-rm -rf build
+#rm -rf build
 
 echo "Transpiling started..."
 tsc -p server
