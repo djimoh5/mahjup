@@ -17,5 +17,6 @@ export interface GameRecord {
     sessionId: string;
     date: string;
     players: PlayerHand[];
+    _ts?: number;
     _tsu?: number;
 }

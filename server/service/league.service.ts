@@ -9,7 +9,8 @@ import { LeagueAddRequestRepository } from '../repository/league-add-request.rep
 import { MahjSessionRepository } from '../repository/mahj-session.repository';
 import { GameRepository } from '../repository/game.repository';
 
-import { League, LeagueMembership, LeagueSessionPermission, LeagueVisibility, LeagueStats, LeagueMemberStat } from '../../model/league.model';
+import { League, LeagueMembership, LeagueSessionPermission, LeagueVisibility, LeagueStats, LeagueMemberStat, LeagueSessionGames, LeagueGameEdit } from '../../model/league.model';
+import { GameRecord } from '../../model/game.model';
 import { authid, uniqueid } from '../../model/id.model';
 import { Common } from '../../utility/common';
 
@@ -313,10 +314,10 @@ export class LeagueService extends BaseService {
     async getLeagueStats(leagueId: string, userId: authid): Promise<ApiResponse<LeagueStats>> {
         const league = await this.leagueRepository.getByOid(leagueId);
         if (!league) return new ApiResponse(false, null, 'league not found');
-        if (league.ownerId !== userId) return new ApiResponse(false, null, 'forbidden');
+        const membership = await this.leagueMembershipRepository.getByLeagueAndUser(leagueId, userId);
+        if (!membership) return new ApiResponse(false, null, 'forbidden');
 
-        const allSessions = await this.mahjSessionRepository.getByLeague(leagueId);
-        const sessions = allSessions.filter(s => !s.leagueRequestStatus || s.leagueRequestStatus === 'approved');
+        const sessions = await this.getCountedSessions(leagueId);
         const sessionIds = sessions.map(s => s.oid as string);
         const records = sessionIds.length ? await this.gameRepository.getBySessions(sessionIds) : [];
 
@@ -340,12 +341,115 @@ export class LeagueService extends BaseService {
                 wins: wins.length,
                 winRate: played.length ? Math.round((wins.length / played.length) * 100) : 0,
                 avgWinPoints,
+                points: winPoints.reduce((a, b) => a + b, 0) + (m.bonusPoints ?? 0),
+                bonusPoints: m.bonusPoints,
+                bonusNote: m.bonusNote,
             };
         });
 
-        members.sort((a, b) => b.wins - a.wins || b.winRate - a.winRate);
+        members.sort((a, b) => b.points - a.points || b.wins - a.wins || b.winRate - a.winRate);
 
         return new ApiResponse(true, { leagueId: league.oid, sessionCount: sessions.length, gameCount: records.length, members });
+    }
+
+    /** Every counted game, newest session first, reduced to who played, who won and with what hand. Members only. */
+    async getLeagueGames(leagueId: string, userId: authid): Promise<ApiResponse<LeagueSessionGames[]>> {
+        const membership = await this.leagueMembershipRepository.getByLeagueAndUser(leagueId, userId);
+        if (!membership) return new ApiResponse(false, null, 'forbidden');
+
+        const sessions = await this.getCountedSessions(leagueId);
+        if (!sessions.length) return new ApiResponse(true, []);
+
+        const allRecords = await this.gameRepository.getBySessions(sessions.map(s => s.oid as string));
+        const records = allRecords.filter(r => (r.players ?? []).some(p => p.userId)); // skip games nobody was added to
+        const playerIds = [...new Set(records.flatMap(r => r.players.map(p => p.userId)).filter(id => !!id))];
+        const usersResult = await this.authService.getUsersByOids(playerIds);
+        const userMap = Common.arrayToHashTable(usersResult.data ?? [], 'oid');
+
+        // Usernames are email addresses, so only ever send the part before the @
+        const nameOf = (id: string): string => {
+            const user = userMap[id];
+            return [user?.firstName, user?.lastName].filter(Boolean).join(' ') || user?.username?.split('@')[0] || 'Unknown player';
+        };
+
+        const data: LeagueSessionGames[] = sessions
+            .sort((a, b) => b.dateTime.localeCompare(a.dateTime))
+            .map(s => ({
+                sessionId: s.oid,
+                title: s.title,
+                dateTime: s.dateTime,
+                games: records
+                    .filter(r => r.sessionId === s.oid)
+                    .sort((a, b) => (a._ts ?? 0) - (b._ts ?? 0))
+                    .map(r => {
+                        const winner = r.players.find(p => p.isWinner);
+                        return {
+                            oid: r.oid,
+                            players: r.players.filter(p => p.userId).map(p => ({ userId: p.userId, name: nameOf(p.userId) })),
+                            winner: winner && { name: nameOf(winner.userId), category: winner.category, hand: winner.hand, variant: winner.variant, score: winner.score ?? 0 },
+                        };
+                    }),
+            }))
+            .filter(s => s.games.length > 0);
+
+        return new ApiResponse(true, data);
+    }
+
+    async adjustPoints(ownerId: authid, leagueId: string, memberId: string, points: number, note?: string): Promise<ApiResponse<null>> {
+        const league = await this.leagueRepository.getByOid(leagueId);
+        if (!league) return new ApiResponse(false, null, 'league not found');
+        if (league.ownerId !== ownerId) return new ApiResponse(false, null, 'forbidden');
+        if (!Number.isInteger(points) || Math.abs(points) > 100000) return new ApiResponse(false, null, 'points must be a whole number');
+
+        const membership = await this.leagueMembershipRepository.getByLeagueAndUser(leagueId, memberId);
+        if (!membership) return new ApiResponse(false, null, 'not a member');
+
+        membership.bonusPoints = points;
+        membership.bonusNote = points && typeof note === 'string' ? note.trim().slice(0, 100) : '';
+        await this.leagueMembershipRepository.save(membership);
+        return new ApiResponse(true, null);
+    }
+
+    async removeMember(ownerId: authid, leagueId: string, memberId: string): Promise<ApiResponse<null>> {
+        const league = await this.leagueRepository.getByOid(leagueId);
+        if (!league) return new ApiResponse(false, null, 'league not found');
+        if (league.ownerId !== ownerId) return new ApiResponse(false, null, 'forbidden');
+
+        return this.leaveLeague(memberId as authid, leagueId); // also refuses to remove the owner
+    }
+
+    /** Lets the owner correct the result of any game that counts toward the league. Changes the game itself. */
+    async updateGame(ownerId: authid, leagueId: string, gameId: string, edit: LeagueGameEdit): Promise<ApiResponse<GameRecord>> {
+        const league = await this.leagueRepository.getByOid(leagueId);
+        if (!league) return new ApiResponse(false, null, 'league not found');
+        if (league.ownerId !== ownerId) return new ApiResponse(false, null, 'forbidden');
+
+        const record = await this.gameRepository.getByOid(gameId);
+        const sessions = await this.getCountedSessions(leagueId);
+        if (!record || !sessions.some(s => s.oid === record.sessionId)) return new ApiResponse(false, null, 'game not found in this league');
+
+        const { winnerId, category, hand, variant, jokers, score } = edit;
+        if (winnerId) {
+            if (!(record.players ?? []).some(p => p.userId === winnerId)) return new ApiResponse(false, null, 'the winner must be one of the players');
+            if (typeof category !== 'string' || typeof hand !== 'string') return new ApiResponse(false, null, 'invalid hand');
+            if (!Number.isInteger(jokers) || jokers < 0 || jokers > 8) return new ApiResponse(false, null, 'invalid number of jokers');
+            if (!Number.isInteger(score) || score < 0 || score > 10000) return new ApiResponse(false, null, 'points must be a whole number');
+        }
+
+        record.players = (record.players ?? []).map(p => {
+            if (winnerId && p.userId === winnerId) {
+                return { ...p, isWinner: true, category, hand, variant: variant === 's2' ? 's2' : undefined, jokers, score };
+            }
+            return p.isWinner ? { ...p, isWinner: false, score: 0 } : p;
+        });
+        await this.gameRepository.save(record);
+        return new ApiResponse(true, await this.gameRepository.getByOid(gameId));
+    }
+
+    // Sessions still waiting for the owner's approval don't count
+    private async getCountedSessions(leagueId: string) {
+        const sessions = await this.mahjSessionRepository.getByLeague(leagueId);
+        return sessions.filter(s => !s.leagueRequestStatus || s.leagueRequestStatus === 'approved');
     }
 
     private async generateJoinCode(): Promise<string> {

@@ -7,6 +7,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import { leagueService } from '../services/league.service';
 import type { League } from '../../model/league.model';
+import type { GameRecord } from '../../model/game.model';
 import type { MahjSession } from '../../model/mahj-session.model';
 import LeagueCard from './LeagueCard';
 import CreateLeagueDialog from './CreateLeagueDialog';
@@ -20,10 +21,13 @@ interface Props {
   myLeagues: League[];
   onMyLeaguesChange: (leagues: League[]) => void;
   onAddSession: (sessionId: string, leagueId: string) => Promise<{ error?: string; msg?: string }>;
+  onRemoveSession: (sessionId: string) => Promise<{ error?: string }>;
+  onGameEdited: (record: GameRecord) => void;
+  onCreateSession: () => void;
   onLeagueDeleted: (leagueId: string) => void;
 }
 
-export default function LeaguesTab({ currentUserOid, sessions, myLeagues, onMyLeaguesChange, onAddSession, onLeagueDeleted }: Props) {
+export default function LeaguesTab({ currentUserOid, sessions, myLeagues, onMyLeaguesChange, onAddSession, onRemoveSession, onGameEdited, onCreateSession, onLeagueDeleted }: Props) {
   const [publicLeagues, setPublicLeagues] = useState<League[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -75,6 +79,9 @@ export default function LeaguesTab({ currentUserOid, sessions, myLeagues, onMyLe
         currentUserOid={currentUserOid}
         sessions={sessions}
         onAddSession={onAddSession}
+        onRemoveSession={onRemoveSession}
+        onGameEdited={onGameEdited}
+        onCreateSession={onCreateSession}
         onBack={handleBack}
         onLeagueDeleted={() => { onLeagueDeleted(selectedLeagueId); handleBack(); }}
       />

@@ -31,6 +31,8 @@ export interface LeagueMembership {
     userId: authid;
     role: 'owner' | 'member';
     joinedAt: number;
+    bonusPoints?: number; // manual adjustment by the owner, may be negative
+    bonusNote?: string;
 }
 
 export type LeagueAddRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -55,6 +57,9 @@ export interface LeagueMemberStat {
     wins: number;
     winRate: number;
     avgWinPoints: number;
+    points: number;       // winning scores plus bonusPoints
+    bonusPoints?: number;
+    bonusNote?: string;
 }
 
 export interface LeagueStats {
@@ -62,6 +67,30 @@ export interface LeagueStats {
     sessionCount: number;
     gameCount: number;
     members: LeagueMemberStat[];
+}
+
+// Deliberately minimal: what league members may see of each other's games
+export interface LeagueGame {
+    oid: uniqueid;
+    players: { userId: string; name: string }[];
+    winner?: { name: string; category: string; hand: string; variant?: 's2'; score: number };
+}
+
+// What a league owner can correct on a game
+export interface LeagueGameEdit {
+    winnerId: string | null;
+    category: string;
+    hand: string;
+    variant?: 's2';
+    jokers: number;
+    score: number;
+}
+
+export interface LeagueSessionGames {
+    sessionId: uniqueid;
+    title?: string;
+    dateTime: string;
+    games: LeagueGame[];
 }
 
 // Data model only for now — no bracket/standings logic yet

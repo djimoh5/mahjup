@@ -9,12 +9,12 @@ import Alert from '@mui/material/Alert';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogActions from '@mui/material/DialogActions';
-import { handData } from '../data/hands';
 import type { GameRecord, PlayerHand } from '../../model/game.model';
 import type { UserSummary } from '../../model/user.model';
 import { TrashIcon, PlusIcon, TrophyIcon, ChevronDownIcon } from './icons/Icons';
 import PlayerHandRow from './PlayerHandRow';
 import { resolveDisplayName } from '../utils/user';
+import { winningScore } from '../utils/score';
 
 interface GameRowProps {
   record: GameRecord;
@@ -59,10 +59,8 @@ export default function GameRow({ record, isExpanded, onToggle, sessionPlayers, 
     const updated = record.players.map((p, i) => {
       if (i !== idx) return p;
       const merged = { ...p, ...patch };
-      if (merged.isWinner && 'jokers' in patch) {
-        const match = merged.category && merged.hand ? handData[merged.category]?.find(item => item.h === merged.hand) : null;
-        const baseScore = match?.v ?? 0;
-        merged.score = merged.jokers === 0 ? baseScore * 2 : baseScore;
+      if (merged.isWinner && ('jokers' in patch || 'hand' in patch)) {
+        merged.score = winningScore(merged.category, merged.hand, merged.jokers);
       }
       return merged;
     });
@@ -90,9 +88,7 @@ export default function GameRow({ record, isExpanded, onToggle, sessionPlayers, 
     const updated = record.players.map((p, i) => {
       if (i !== idx) return p.isWinner ? { ...p, isWinner: false, score: 0 } : p;
       if (wasWinner) return { ...p, isWinner: false, score: 0 };
-      const match = p.category && p.hand ? handData[p.category]?.find(item => item.h === p.hand) : null;
-      const baseScore = match?.v ?? p.score;
-      return { ...p, isWinner: true, score: p.jokers === 0 ? baseScore * 2 : baseScore };
+      return { ...p, isWinner: true, score: winningScore(p.category, p.hand, p.jokers, p.score) };
     });
     setSaveStatus('saving');
     handleSaveResult(await onUpdate({ players: updated }));

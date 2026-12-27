@@ -40,6 +40,13 @@ function Segments({ segs }: { segs: HandSegment[] }) {
   );
 }
 
+/** Read-only hand, in the card's colors when it is on the card. */
+export function HandText({ category, hand, variant }: { category: string; hand: string; variant?: 's2' }) {
+  const entry = handData[category]?.find(item => item.h === hand);
+  const segs = variant === 's2' ? (entry?.s2 ?? entry?.s) : entry?.s;
+  return <span style={{ fontFamily: 'monospace' }}>{segs ? <Segments segs={segs} /> : hand}</span>;
+}
+
 export default function HandSelect({ category, hand, variant, onChange, size = 'small', fullWidth }: HandSelectProps) {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [activeCategory, setActiveCategory] = useState<string>(CATEGORIES[0]);

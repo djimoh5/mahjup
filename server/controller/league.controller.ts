@@ -101,6 +101,30 @@ export class LeagueController extends BaseController {
         res.send(data);
     }
 
+    @Get(':id/games')
+    async games(req: Request, res: Response) {
+        const data = await this.leagueService.getLeagueGames(req.params.id, req.session.user.oid as authid);
+        res.send(data);
+    }
+
+    @Post(':id/games/:gameid')
+    async updateGame(req: Request, res: Response) {
+        const data = await this.leagueService.updateGame(req.session.user.oid as authid, req.params.id, req.params.gameid, req.body);
+        res.send(data);
+    }
+
+    @Post(':id/members/:userid/points')
+    async adjustPoints(req: Request, res: Response) {
+        const data = await this.leagueService.adjustPoints(req.session.user.oid as authid, req.params.id, req.params.userid, req.body.points, req.body.note);
+        res.send(data);
+    }
+
+    @Delete(':id/members/:userid')
+    async removeMember(req: Request, res: Response) {
+        const data = await this.leagueService.removeMember(req.session.user.oid as authid, req.params.id, req.params.userid);
+        res.send(data);
+    }
+
     @Get(':id/requests')
     async requests(req: Request, res: Response) {
         const data = await this.leagueService.getPendingRequests(req.params.id, req.session.user.oid as authid);

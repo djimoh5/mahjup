@@ -1,6 +1,7 @@
 import { BaseService } from './base.service';
-import type { League, LeagueMembership, LeagueStats, LeagueVisibility, LeagueSessionPermission } from '../../model/league.model';
+import type { League, LeagueMembership, LeagueStats, LeagueSessionGames, LeagueGameEdit, LeagueVisibility, LeagueSessionPermission } from '../../model/league.model';
 import type { UserSummary } from '../../model/user.model';
+import type { GameRecord } from '../../model/game.model';
 import type { MahjSession } from '../../model/mahj-session.model';
 
 interface ApiResponse<T> {
@@ -138,6 +139,46 @@ export class LeagueService extends BaseService {
       return { stats: null, error: res.msg ?? 'Failed to load stats' };
     } catch {
       return { stats: null, error: 'Unable to connect, please try again' };
+    }
+  }
+
+  async getGames(id: string): Promise<{ sessions: LeagueSessionGames[]; error?: string }> {
+    try {
+      const res = await this.get<ApiResponse<LeagueSessionGames[]>>(`/league/${id}/games`);
+      if (res.success && res.data) return { sessions: res.data };
+      return { sessions: [], error: res.msg ?? 'Failed to load games' };
+    } catch {
+      return { sessions: [], error: 'Unable to connect, please try again' };
+    }
+  }
+
+  async updateGame(id: string, gameId: string, edit: LeagueGameEdit): Promise<{ record: GameRecord | null; error?: string }> {
+    try {
+      const res = await this.post<ApiResponse<GameRecord>>(`/league/${id}/games/${gameId}`, edit);
+      if (res.success && res.data) return { record: res.data };
+      return { record: null, error: res.msg ?? 'Failed to save game' };
+    } catch {
+      return { record: null, error: 'Unable to connect, please try again' };
+    }
+  }
+
+  async adjustPoints(id: string, userId: string, points: number, note: string): Promise<{ error?: string }> {
+    try {
+      const res = await this.post<ApiResponse<null>>(`/league/${id}/members/${userId}/points`, { points, note });
+      if (res.success) return {};
+      return { error: res.msg ?? 'Failed to adjust points' };
+    } catch {
+      return { error: 'Unable to connect, please try again' };
+    }
+  }
+
+  async removeMember(id: string, userId: string): Promise<{ error?: string }> {
+    try {
+      const res = await this.delete<ApiResponse<null>>(`/league/${id}/members/${userId}`);
+      if (res.success) return {};
+      return { error: res.msg ?? 'Failed to remove member' };
+    } catch {
+      return { error: 'Unable to connect, please try again' };
     }
   }
 

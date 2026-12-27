@@ -16,9 +16,14 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { leagueService, type LeagueMember, type LeagueAddRequestView } from '../services/league.service';
 import { LeagueSessionPermission } from '../../model/league.model';
-import type { League, LeagueStats } from '../../model/league.model';
+import type { League, LeagueGame, LeagueMemberStat, LeagueSessionGames, LeagueStats } from '../../model/league.model';
+import type { GameRecord } from '../../model/game.model';
 import type { MahjSession } from '../../model/mahj-session.model';
 import { formatSessionDate } from '../utils/session';
+import LeagueGameDialog from './LeagueGameDialog';
+import LeagueGames from './LeagueGames';
+import LeaguePointsDialog from './LeaguePointsDialog';
+import LeagueStandings from './LeagueStandings';
 import LeagueSettingsDialog from './LeagueSettingsDialog';
 import { PlusIcon } from './icons/Icons';
 
@@ -31,23 +36,33 @@ function sessionLabel(session?: MahjSession): string {
   return session.title || formatSessionDate(session.dateTime);
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
 const sectionSx = { p: '1.25rem', borderRadius: '1rem', border: '1px solid rgba(242,171,164,0.4)' };
+
+interface Confirmation {
+  title: string;
+  body: string;
+  label: string;
+  action: () => Promise<{ error?: string }>;
+  onDone: () => void;
+}
 
 interface Props {
   leagueId: string;
   currentUserOid: string;
   sessions: MahjSession[];
   onAddSession: (sessionId: string, leagueId: string) => Promise<{ error?: string; msg?: string }>;
+  onRemoveSession: (sessionId: string) => Promise<{ error?: string }>;
+  onGameEdited: (record: GameRecord) => void;
+  onCreateSession: () => void;
   onBack: () => void;
   onLeagueDeleted: () => void;
 }
 
-export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, onAddSession, onBack, onLeagueDeleted }: Props) {
+export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, onAddSession, onRemoveSession, onGameEdited, onCreateSession, onBack, onLeagueDeleted }: Props) {
   const [league, setLeague] = useState<League | null>(null);
   const [members, setMembers] = useState<LeagueMember[]>([]);
-  const [stats, setStats] = useState<LeagueStats | null>(null);           // owner only
+  const [gameSessions, setGameSessions] = useState<LeagueSessionGames[]>([]);
+  const [stats, setStats] = useState<LeagueStats | null>(null);
   const [requests, setRequests] = useState<LeagueAddRequestView[]>([]);   // owner only
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -57,18 +72,29 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
   const [inviteEmail, setInviteEmail] = useState('');
   const [addAnchor, setAddAnchor] = useState<HTMLElement | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [confirm, setConfirm] = useState<'delete' | 'leave' | null>(null);
+  const [confirm, setConfirm] = useState<Confirmation | null>(null);
+
+  // Owner tools
+  const [isEditing, setIsEditing] = useState(false);
+  const [pointsTarget, setPointsTarget] = useState<{ name: string; stat: LeagueMemberStat } | null>(null);
+  const [editedGame, setEditedGame] = useState<LeagueGame | null>(null);
 
   const isOwner = league?.ownerId === currentUserOid;
 
-  async function loadOwnerData() {
-    const [statsResult, requestsResult] = await Promise.all([
+  async function loadRequests() {
+    const { requests: loaded, error: err } = await leagueService.getRequests(leagueId);
+    if (err) setError(err);
+    else setRequests(loaded);
+  }
+
+  async function loadResults() {
+    const [statsResult, gamesResult] = await Promise.all([
       leagueService.getStats(leagueId),
-      leagueService.getRequests(leagueId),
+      leagueService.getGames(leagueId),
     ]);
     if (statsResult.stats) setStats(statsResult.stats);
-    if (!requestsResult.error) setRequests(requestsResult.requests);
-    const err = statsResult.error ?? requestsResult.error;
+    if (!gamesResult.error) setGameSessions(gamesResult.sessions);
+    const err = statsResult.error ?? gamesResult.error;
     if (err) setError(err);
   }
 
@@ -80,7 +106,10 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
     setLeague(leagueResult.league);
     setMembers(membersResult.members);
     setError(leagueResult.error ?? membersResult.error ?? '');
-    if (leagueResult.league?.ownerId === currentUserOid) await loadOwnerData();
+    await Promise.all([
+      leagueResult.league && loadResults(),
+      leagueResult.league?.ownerId === currentUserOid && loadRequests(),
+    ]);
     setLoading(false);
   }
 
@@ -126,21 +155,20 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
     });
     if (!added) return;
     setNotice(pendingMsg || `${sessionLabel(session)} was added to the league.`);
-    if (isOwner) loadOwnerData();
+    loadResults();
   }
 
   async function handleRequest(requestId: string, approve: boolean) {
     await run(() => approve ? leagueService.approveRequest(leagueId, requestId) : leagueService.rejectRequest(leagueId, requestId));
-    loadOwnerData();
+    loadResults();
+    loadRequests();
   }
 
   async function handleConfirmed() {
-    const action = confirm;
-    const done = await run(() => action === 'delete' ? leagueService.remove(leagueId) : leagueService.leave(leagueId));
+    if (!confirm) return;
+    const done = await run(confirm.action);
     setConfirm(null);
-    if (!done) return;
-    if (action === 'delete') onLeagueDeleted();
-    else onBack();
+    if (done) confirm.onDone();
   }
 
   const backButton = <Button onClick={onBack} sx={{ mb: 1.5 }}>&larr; All leagues</Button>;
@@ -155,11 +183,6 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
 
   const canAddSession = isOwner || league.sessionPermission !== LeagueSessionPermission.OwnerOnly;
   const availableSessions = sessions.filter(s => s.userId === currentUserOid && !s.leagueId);
-  const statsByUser = new Map((stats?.members ?? []).map(m => [m.userId as string, m]));
-  // Stats arrive ranked by wins
-  const rank = new Map((stats?.members ?? []).map((m, i) => [m.userId as string, i]));
-  const rankedMembers = [...members].sort((a, b) => (rank.get(a.oid) ?? 0) - (rank.get(b.oid) ?? 0));
-
   return (
     <Box>
       {backButton}
@@ -168,7 +191,12 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
         <Paper sx={sectionSx}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 1 }}>
             <Typography component="h2" variant="h6" sx={{ fontWeight: 700, minWidth: 0, overflowWrap: 'anywhere' }}>{league.title}</Typography>
-            {isOwner && <Button size="small" onClick={() => setSettingsOpen(true)} sx={{ flexShrink: 0 }}>Settings</Button>}
+            {isOwner && (
+              <Box sx={{ flexShrink: 0 }}>
+                <Button size="small" variant={isEditing ? 'contained' : 'text'} onClick={() => setIsEditing(on => !on)}>{isEditing ? 'Done' : 'Edit results'}</Button>
+                <Button size="small" onClick={() => setSettingsOpen(true)}>Settings</Button>
+              </Box>
+            )}
           </Box>
           {league.description && <Typography sx={{ color: 'text.secondary' }}>{league.description}</Typography>}
 
@@ -176,17 +204,17 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
             <>
               <Button
                 variant="contained"
-                onClick={e => setAddAnchor(e.currentTarget)}
-                disabled={busy || availableSessions.length === 0}
+                onClick={e => availableSessions.length > 0 ? setAddAnchor(e.currentTarget) : onCreateSession()}
+                disabled={busy}
                 startIcon={<PlusIcon style={{ width: '1.25rem', height: '1.25rem' }} />}
                 sx={{ mt: 2 }}
               >
-                Add a Session
+                {availableSessions.length > 0 ? 'Add a Session' : 'Create a Session'}
               </Button>
               <Typography sx={{ mt: 1, fontSize: '0.8125rem', color: 'text.secondary' }}>
                 {availableSessions.length > 0
                   ? 'Pick one of your sessions, and all its games count toward this league.'
-                  : 'You have no sessions left to add. Create one in My Tracker first.'}
+                  : 'You have no sessions to add yet. Create one in My Tracker, then add it here.'}
               </Typography>
               <Menu anchorEl={addAnchor} open={!!addAnchor} onClose={() => setAddAnchor(null)} slotProps={{ paper: { sx: { maxHeight: 320 } } }}>
                 {availableSessions.map(s => (
@@ -220,31 +248,36 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
         )}
 
         <Paper sx={sectionSx}>
-          <Typography component="h3" sx={{ fontWeight: 700 }}>{isOwner ? 'Standings' : 'Members'}</Typography>
-          {stats && (
-            <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
-              {plural(stats.gameCount, 'game')} from {plural(stats.sessionCount, 'session')}. Only you can see these results.
-            </Typography>
-          )}
-          {rankedMembers.map(m => {
-            const s = statsByUser.get(m.oid);
-            return (
-              <Box key={m.oid} sx={{ display: 'flex', alignItems: 'center', gap: 2, py: 1.25, borderTop: '1px solid rgba(242,171,164,0.4)', '&:first-of-type': { mt: 1 } }}>
-                <Typography sx={{ flexGrow: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
-                  {displayName(m)}
-                  {m.role === 'owner' && <Typography component="span" sx={{ color: 'text.secondary', fontSize: '0.8125rem' }}> (owner)</Typography>}
-                </Typography>
-                {s && (
-                  <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-                    <Typography sx={{ fontWeight: 700 }}>{plural(s.wins, 'win')}</Typography>
-                    <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
-                      {s.gamesPlayed > 0 ? `${plural(s.gamesPlayed, 'game')}, ${s.winRate}% won` : 'No games yet'}
-                    </Typography>
-                  </Box>
-                )}
-              </Box>
-            );
-          })}
+          <LeagueStandings
+            members={members}
+            stats={stats}
+            nameOf={displayName}
+            isEditing={isEditing}
+            onAdjustPoints={(member, stat) => setPointsTarget({ name: displayName(member), stat })}
+            onRemoveMember={member => setConfirm({
+              title: `Remove ${displayName(member)}?`,
+              body: 'They will leave the league and the leaderboard. Games they played stay. They can come back if they join or are invited again.',
+              label: 'Remove',
+              action: () => leagueService.removeMember(leagueId, member.oid),
+              onDone: load,
+            })}
+          />
+        </Paper>
+
+        <Paper sx={sectionSx}>
+          <Typography component="h3" sx={{ fontWeight: 700 }}>Games</Typography>
+          <LeagueGames
+            sessions={gameSessions}
+            isEditing={isEditing}
+            onEditGame={setEditedGame}
+            onRemoveSession={s => setConfirm({
+              title: `Remove ${s.title || formatSessionDate(s.dateTime)} from the league?`,
+              body: 'Its games stop counting here. The session and its games are kept in the tracker.',
+              label: 'Remove',
+              action: () => onRemoveSession(s.sessionId),
+              onDone: loadResults,
+            })}
+          />
         </Paper>
 
         {isOwner && (
@@ -270,7 +303,13 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
         )}
 
         {!isOwner && (
-          <Button color="error" size="small" onClick={() => setConfirm('leave')} sx={{ alignSelf: 'flex-start' }}>Leave League</Button>
+          <Button color="error" size="small" onClick={() => setConfirm({
+            title: 'Leave this league?',
+            body: "You'll need to be invited or join again to come back.",
+            label: 'Leave',
+            action: () => leagueService.leave(leagueId),
+            onDone: onBack,
+          })} sx={{ alignSelf: 'flex-start' }}>Leave League</Button>
         )}
       </Stack>
 
@@ -279,24 +318,48 @@ export default function LeagueDetailPage({ leagueId, currentUserOid, sessions, o
           league={league}
           onClose={() => setSettingsOpen(false)}
           onSaved={updated => { setLeague(updated); setSettingsOpen(false); }}
-          onDelete={() => { setSettingsOpen(false); setConfirm('delete'); }}
+          onDelete={() => {
+            setSettingsOpen(false);
+            setConfirm({
+              title: 'Delete this league?',
+              body: "Everyone will be removed from the league. Your sessions and games are kept. This can't be undone.",
+              label: 'Delete',
+              action: () => leagueService.remove(leagueId),
+              onDone: onLeagueDeleted,
+            });
+          }}
         />
       )}
 
-      <Dialog open={!!confirm} onClose={() => setConfirm(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>{confirm === 'leave' ? 'Leave this league?' : 'Delete this league?'}</DialogTitle>
-        <DialogContent>
-          <Typography>
-            {confirm === 'leave'
-              ? "You'll need to be invited or join again to come back."
-              : "Everyone will be removed from the league. Your sessions and games are kept. This can't be undone."}
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setConfirm(null)} disabled={busy}>Cancel</Button>
-          <Button color="error" variant="contained" onClick={handleConfirmed} disabled={busy}>{confirm === 'leave' ? 'Leave' : 'Delete'}</Button>
-        </DialogActions>
-      </Dialog>
+      {pointsTarget && (
+        <LeaguePointsDialog
+          leagueId={leagueId}
+          name={pointsTarget.name}
+          stat={pointsTarget.stat}
+          onClose={() => setPointsTarget(null)}
+          onSaved={() => { setPointsTarget(null); loadResults(); }}
+        />
+      )}
+
+      {editedGame && (
+        <LeagueGameDialog
+          leagueId={leagueId}
+          game={editedGame}
+          onClose={() => setEditedGame(null)}
+          onSaved={record => { setEditedGame(null); onGameEdited(record); loadResults(); }}
+        />
+      )}
+
+      {confirm && (
+        <Dialog open onClose={busy ? undefined : () => setConfirm(null)} maxWidth="xs" fullWidth>
+          <DialogTitle>{confirm.title}</DialogTitle>
+          <DialogContent><Typography>{confirm.body}</Typography></DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirm(null)} disabled={busy}>Cancel</Button>
+            <Button color="error" variant="contained" onClick={handleConfirmed} disabled={busy}>{confirm.label}</Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </Box>
   );
 }

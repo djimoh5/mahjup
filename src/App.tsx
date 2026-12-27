@@ -494,6 +494,12 @@ export default function App() {
             myLeagues={myLeagues}
             onMyLeaguesChange={setMyLeagues}
             onAddSession={addSessionToLeague}
+            onRemoveSession={removeSessionFromLeague}
+            onGameEdited={record => {
+              setRecords(prev => prev.map(r => r.oid === record.oid ? record : r));
+              setLastModifiedAt(Date.now());
+            }}
+            onCreateSession={() => { navigate(TAB_PATHS.tracker); addSession(); }}
             onLeagueDeleted={detachLeague}
           />
         )}

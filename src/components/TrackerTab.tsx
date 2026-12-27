@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import type { MahjSession } from '../../model/mahj-session.model';
@@ -106,24 +107,29 @@ export default function TrackerTab({
 
       <Stack spacing={2}>
         {sessions.length === 0 && (
-          <Box
-            sx={{
-              p: '2.5rem 1.5rem',
-              textAlign: 'center',
-              color: 'text.secondary',
-              fontSize: '0.9375rem',
-              background: 'rgba(255,255,255,0.88)',
-              borderRadius: '1rem',
-              border: '1px dashed rgba(242,171,164,0.55)',
-              backdropFilter: 'blur(8px)',
-            }}
-          >
-            <Typography sx={{ fontWeight: 600, color: 'text.primary', mb: 0.5 }}>No sessions yet</Typography>
-            Click "New Session" and pick a date. We'll add your first game, and you can add another each time you play a new hand.
-            <Box sx={{ mt: 1.5 }}>
-              <Button size="small" onClick={onOpenTutorial}>See how it works</Button>
-            </Box>
-          </Box>
+          <>
+            <ButtonBase
+              onClick={onAddSession}
+              sx={{
+                display: 'block',
+                width: '100%',
+                p: '2.5rem 1.5rem',
+                textAlign: 'center',
+                color: 'text.secondary',
+                fontSize: '0.9375rem', fontFamily: 'inherit',
+                background: 'rgba(255,255,255,0.88)',
+                borderRadius: '1rem',
+                border: '1px dashed rgba(242,171,164,0.55)',
+                backdropFilter: 'blur(8px)',
+                '&:hover, &:focus-visible': { borderColor: 'primary.main', background: '#fff' },
+              }}
+            >
+              <PlusIcon style={{ width: '1.75rem', height: '1.75rem', color: '#e8877a' }} />
+              <Typography sx={{ fontWeight: 600, color: 'text.primary', mb: 0.5 }}>Create your first session</Typography>
+              Pick a date and we'll add your first game. Add another each time you play.
+            </ButtonBase>
+            <Button size="small" onClick={onOpenTutorial} sx={{ alignSelf: 'center' }}>See how it works</Button>
+          </>
         )}
         {sessions.map(session => {
           const sessionGames = records.filter(r => r.sessionId === session.oid);
