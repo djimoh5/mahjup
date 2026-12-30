@@ -90,6 +90,122 @@ export type ChatGPTToolChoice = 'auto' | 'required';
 export type GeminiToolChoice = 'AUTO' | 'ANY' |  'NONE' | 'VALIDATED';
 export type ClaudeToolChoice = { type: 'auto' } | { type: 'any' } | { type: 'none' };
 
+export class LLM_MODEL {
+    static readonly GEMINI_FLASH = 'gemini-3.8-flash';
+    static readonly GEMINI_PRO = 'gemini-3.1-pro-preview';
+    static readonly GEMINI_FLASH_IMAGE = 'gemini-3.1-flash-image';
+    static readonly GPT = 'gpt-5.6';
+    static readonly GPT_MINI = 'gpt-5.6-terra';
+    static readonly GPT_NANO = 'gpt-5.6-luna';
+    static readonly CLAUDE_OPUS = 'claude-opus-5';
+    static readonly CLAUDE_SONNET = 'claude-sonnet-5';
+    static readonly CLAUDE_HAIKU = 'claude-haiku-4-5';
+
+    // Decisions API models — classification/scoring only, no text completions
+    static readonly GEMINI_DECISION = 'gemini-decision-2';
+    static readonly GPT_DECISION = 'gpt-6-luna';
+}
+
+// ---- Decisions API (provider-neutral) -------------------------------------------------------
+// Gemini: POST /v1beta/decisions   OpenAI: POST /v1/decisions. Each service maps these to its own wire format.
+
+export type AIDecisionType = 'boolean' | 'choice' | 'score';
+
+export interface AIDecisionQuestion {
+    key: string;            // [A-Za-z0-9_-], ≤64 chars (Gemini constraint); sent as `name` to OpenAI
+    type: AIDecisionType;
+    instructions: string;
+    choices?: { value: string, description?: string }[];   // choice: 2–255 options
+    levels?: { label: string, description?: string }[];    // score: ordered lowest → highest, 2–10 levels
+}
+
+export interface AIDecisionAnswer {
+    key: string;
+    type: AIDecisionType | 'refusal';
+    probability?: number;   // boolean: P(true)
+    choice?: string;        // choice: winning option value
+    score?: number;         // score: probability-weighted mean of level indices
+    confidence?: number;
+    probabilities?: { value: string, label?: string, probability: number }[];
+}
+
+export interface AIDecisionResult {
+    model: string;
+    answers: AIDecisionAnswer[];    // same order as the questions passed in
+    usage?: { inputTokens: number, totalTokens: number };
+    error?: { code: string, message: string };
+}
+
+export interface GeminiDecisionQuestion {
+    type: 'noul' | 'choice' | 'score';
+    instructions: string;
+    criteria?: { [option: string]: string } | string[];
+}
+
+export interface GeminiDecisionRequest {
+    model: string;
+    input: string;
+    questions: { [key: string]: GeminiDecisionQuestion };
+}
+
+export interface GeminiDecisionAnswer {
+    type: 'noul' | 'choice' | 'score';
+    noul?: number;
+    choice?: string;
+    score?: number;
+    legend?: { [index: string]: string };
+    probabilities?: { [keyOrIndex: string]: number };
+    confidence?: number;
+}
+
+export interface GeminiDecisionResponse {
+    answers: { [key: string]: GeminiDecisionAnswer };
+    usage?: {
+        total_input_tokens: number;
+        input_tokens_by_modality?: { modality: string, tokens: number }[];
+        total_output_tokens: number;
+        total_tokens: number;
+    };
+    error?: { code: string, message: string };
+}
+
+export interface ChatGPTDecisionQuestion {
+    name?: string;
+    type: 'predicate' | 'choice' | 'score';
+    instructions: string;
+    choices?: { value: string | boolean, description?: string }[];
+    levels?: { label: string, description?: string }[];
+}
+
+export interface ChatGPTDecisionRequest {
+    model: string;
+    input: string;
+    questions: ChatGPTDecisionQuestion[];
+}
+
+export interface ChatGPTDecisionAnswer {
+    type: 'predicate' | 'choice' | 'score' | 'refusal';
+    name?: string | null;
+    probability?: number;
+    choice?: string | boolean;
+    score?: number;
+    confidence?: number;
+    probabilities?: { value: string | boolean | number, label?: string, probability: number }[];
+}
+
+export interface ChatGPTDecisionResponse {
+    model: string;
+    answers: ChatGPTDecisionAnswer[];
+    usage?: {
+        input_tokens: number;
+        input_tokens_details?: { cached_tokens: number, cache_write_tokens: number };
+        output_tokens: number;
+        output_tokens_details?: { reasoning_tokens: number };
+        total_tokens: number;
+    };
+    error?: { code?: string, message: string };
+}
+
 export interface AIMessage<T> {
     role: 'system' | 'user'| 'assistant' | 'tool' | 'model';
     content?: string | { type: 'text' | 'image_url' | 'file', text?: string, image_url?: { url: string }, file?: string }[] | { parts: { text: string }[] }[];

@@ -8,7 +8,7 @@ import { ApiResponse } from '../base.service';
 import { AppService } from '../app.service';
 
 //import { WebIntegrations } from '../../../model/error.model';
-import { ChatGPTCompletionChoice, GeminiAPICallConfig, ChatGPTTool, AICompletionOptions, AIMessage, GeminiMessage, GeminiCompletion, ChatGPTToolCall, GeminiToolCall, GeminiToolChoice, AIToolChoice } from '../../../model/ai.model';
+import { ChatGPTCompletionChoice, GeminiAPICallConfig, ChatGPTTool, AICompletionOptions, AIMessage, GeminiMessage, GeminiCompletion, ChatGPTToolCall, GeminiToolCall, GeminiToolChoice, AIToolChoice, AIDecisionQuestion, GeminiDecisionRequest, LLM_MODEL, AIDecisionResult, GeminiDecisionQuestion, GeminiDecisionResponse, AIDecisionAnswer } from '../../../model/ai.model';
 //import { userid } from '../../../model/user.model';
 
 import { Config } from '../../config/config';
@@ -91,6 +91,89 @@ export class GeminiService extends BaseAIService implements IAIService {
             text: message?.content as string || '',
             sources: message?.groundingSources || []
         };
+    }
+
+    /**
+     * Gemini Decisions API (POST /v1beta/decisions). Questions are sent as a keyed map; answers come back
+     * under the same keys and are normalized to the provider-neutral AIDecisionAnswer in question order.
+     * Safety blocks reject the whole request with a 400 `{ error: { code, message } }`.
+     */
+    getDecision(input: string, questions: AIDecisionQuestion[], options: AICompletionOptions, authId: authid): Promise<ApiResponse<AIDecisionResult>> {
+        const model = options.model || LLM_MODEL.GEMINI_DECISION;
+        const request: GeminiDecisionRequest = {
+            model: model,
+            input: input,
+            questions: {}
+        };
+
+        for (const q of questions) {
+            const question: GeminiDecisionQuestion = { type: q.type === 'boolean' ? 'noul' : q.type, instructions: q.instructions };
+
+            if (q.type === 'choice') {
+                const criteria: { [option: string]: string } = {};
+                (q.choices || []).forEach(c => criteria[c.value] = c.description || '');
+                question.criteria = criteria;
+            }
+            else if (q.type === 'score') {
+                question.criteria = (q.levels || []).map(l => l.description ? `${l.label}: ${l.description}` : l.label);
+            }
+
+            request.questions[q.key] = question;
+        }
+
+        return new Promise(resolve => {
+            const postOptions: PostOptions = {
+                url: 'https://generativelanguage.googleapis.com/v1beta/decisions',
+                body: JSON.stringify(request),
+                headers: {
+                    'x-goog-api-key': Config.GEMINI_API_KEY,
+                    'Content-Type': 'application/json'
+                },
+                name: 'gemini-decisions'
+            };
+
+            this.http.post(postOptions, (err, res: GeminiDecisionResponse) => {
+                this.aiLogRepository.log({ request: request, response: JSON.stringify(err || res, null, 2) }, authId);
+
+                if (err) {
+                    const error = err?.error || { code: 'error', message: typeof err === 'string' ? err : JSON.stringify(err) };
+                    resolve(new ApiResponse(false, { model, answers: [], error }));
+                    return;
+                }
+
+                const answers: AIDecisionAnswer[] = questions.map(q => {
+                    const a = res.answers?.[q.key];
+                    if (!a) {
+                        return { key: q.key, type: 'refusal' };
+                    }
+
+                    switch (a.type) {
+                        case 'noul':
+                            return { key: q.key, type: 'boolean', probability: a.noul, confidence: a.confidence };
+                        case 'choice':
+                            return {
+                                key: q.key, type: 'choice', choice: a.choice, confidence: a.confidence,
+                                probabilities: Object.keys(a.probabilities || {}).map(k => ({ value: k, probability: a.probabilities[k] }))
+                            };
+                        case 'score':
+                            return {
+                                key: q.key, type: 'score', score: a.score, confidence: a.confidence,
+                                probabilities: Object.keys(a.probabilities || {}).map(i => ({
+                                    value: i,
+                                    label: q.levels?.[+i]?.label ?? a.legend?.[i],
+                                    probability: a.probabilities[i]
+                                }))
+                            };
+                    }
+                });
+
+                resolve(new ApiResponse(true, {
+                    model,
+                    answers,
+                    usage: res.usage ? { inputTokens: res.usage.total_input_tokens, totalTokens: res.usage.total_tokens } : undefined
+                }));
+            });
+        });
     }
 
     mapToolChoice(toolChoice: AIToolChoice): GeminiToolChoice {
