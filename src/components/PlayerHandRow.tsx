@@ -66,7 +66,7 @@ export default function PlayerHandRow({
             renderValue={val => val ? resolveDisplayName(val as string, usersMap) : <em>Player…</em>}
             onChange={e => handlePlayerSelect(e.target.value)}
           >
-            <MenuItem value="__invite__" sx={{ color: 'primary.main', fontWeight: 500 }}>+ Invite new player…</MenuItem>
+            <MenuItem value="__invite__" sx={{ color: 'primary.main', fontWeight: 500 }}>+ Add new player…</MenuItem>
             {sessionSorted.map(p => <MenuItem key={p} value={p}>{resolveDisplayName(p, usersMap)}</MenuItem>)}
             {otherUsersSorted.map(u => <MenuItem key={u.oid} value={u.oid}>{resolveDisplayName(u.oid, usersMap)}</MenuItem>)}
           </Select>

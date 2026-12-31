@@ -7,6 +7,8 @@ export interface UserSummary {
     firstName?: string;
     lastName?: string;
     virtual?: boolean;
+    /** Added by name only: no email, can't sign in */
+    guest?: boolean;
     _ts?: number;
 }
 

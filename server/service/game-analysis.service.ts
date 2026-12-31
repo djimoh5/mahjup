@@ -56,7 +56,7 @@ export class GameAnalysisService extends BaseService {
         const usersResult = await this.authService.getUsersByOids(playerIds);
         const nameMap: Record<string, string> = {};
         for (const u of usersResult.data ?? []) {
-            nameMap[u.oid as string] = (u.firstName && u.lastName) ? `${u.firstName} ${u.lastName}` : u.username;
+            nameMap[u.oid as string] = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username;
         }
 
         const currentUserName = nameMap[userId] ?? username;

@@ -1,5 +1,6 @@
 import { BaseService } from './base.service';
 import { UserAuth } from '../../model/auth.model';
+import type { UserSummary } from '../../model/user.model';
 
 export type AuthedUser = UserAuth;
 
@@ -85,6 +86,16 @@ export class AuthService extends BaseService {
       return { oid: null, error: res.msg ?? 'Invite failed' };
     } catch {
       return { oid: null, error: 'Unable to connect, please try again' };
+    }
+  }
+
+  async addGuest(name: string): Promise<{ user: UserSummary | null; error?: string }> {
+    try {
+      const res = await this.post<ApiResponse<UserSummary>>('/user/guest', { name });
+      if (res.success && res.data) return { user: res.data };
+      return { user: null, error: res.msg ?? 'Failed to add player' };
+    } catch {
+      return { user: null, error: 'Unable to connect, please try again' };
     }
   }
 

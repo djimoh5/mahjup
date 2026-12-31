@@ -41,6 +41,10 @@ export class AuthRepository extends BaseRepository {
         return this.context.find({ oid: { $in: oids } }, { password: 0 });
     }
 
+    getGuestsOf(userId: string): Promise<UserAuth[]> {
+        return this.context.find({ guestOf: userId }, { password: 0 });
+    }
+
     getByUsernames(usernames: string[]): Promise<UserAuth[]> {
         return this.context.find({ username: { $in: usernames } }, { password: 0 });
     }

@@ -6,6 +6,8 @@ export class UserAuth {
     oid: authid;
     token?: string;
     virtual?: boolean;
+    /** Set on players added by name only, who have no email and can't sign in: the user who added them */
+    guestOf?: authid;
     profile?: UserProfile;
     _ts?: number;
 

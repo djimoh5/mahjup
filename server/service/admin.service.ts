@@ -71,6 +71,7 @@ export class AdminService extends BaseService {
             firstName: profileMap[a.oid]?.firstName,
             lastName: profileMap[a.oid]?.lastName,
             virtual: a.virtual,
+            guest: !!a.guestOf,
             _ts: a._ts,
         }));
 

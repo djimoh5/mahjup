@@ -140,6 +140,12 @@ export class APIController extends BaseController {
 		res.send(data);
 	}
 
+	@Post('user/guest')
+	async addGuest(req: Request, res: Response) {
+		const data = await this.authService.addGuest(req.body.name, <authid>req.session.user.oid);
+		res.send(data);
+	}
+
 	@Get('user/profile')
 	async getProfile(req: Request, res: Response) {
 		const data = await this.userProfileService.getProfile(AuthId(req.session.user.oid));

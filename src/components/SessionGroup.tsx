@@ -11,7 +11,6 @@ import Stack from '@mui/material/Stack';
 import Alert from '@mui/material/Alert';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
-import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import CircularProgress from '@mui/material/CircularProgress';
 import type { MahjSession } from '../../model/mahj-session.model';
@@ -19,7 +18,7 @@ import type { GameRecord, PlayerHand } from '../../model/game.model';
 import type { UserSummary } from '../../model/user.model';
 import type { authid } from '../../model/id.model';
 import type { League } from '../../model/league.model';
-import { authService } from '../services/auth.service';
+import AddPlayerDialog from './AddPlayerDialog';
 import GameRow from './GameRow';
 import GameCardMobile from './GameCardMobile';
 import SessionLeagueBadge from './SessionLeagueBadge';
@@ -97,9 +96,6 @@ export default function SessionGroup({
 
 
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteLoading, setInviteLoading] = useState(false);
-  const [inviteError, setInviteError] = useState('');
   const [pendingInviteCallback, setPendingInviteCallback] = useState<((userId: string) => void) | null>(null);
 
   function handleOpenEdit() {
@@ -157,31 +153,14 @@ export default function SessionGroup({
 
   function handleInviteClose() {
     setInviteOpen(false);
-    setInviteEmail('');
-    setInviteError('');
     setPendingInviteCallback(null);
   }
 
-  async function handleInviteConfirm() {
-    if (!inviteEmail.trim()) return;
-    setInviteLoading(true);
-    setInviteError('');
-    const { oid, error } = await authService.invite(inviteEmail.trim());
-    setInviteLoading(false);
-    if (!oid || error) {
-      setInviteError(error ?? 'Invite failed');
-      return;
-    }
-    const newUser: UserSummary = { oid: oid as authid, username: inviteEmail.trim() };
+  function handlePlayerAdded(newUser: UserSummary) {
     onUserAdded(newUser);
-    if (pendingInviteCallback) {
-      pendingInviteCallback(oid);
-      setPendingInviteCallback(null);
-    } else {
-      setEditPlayers(prev => [...prev, oid]);
-    }
-    setInviteEmail('');
-    setInviteOpen(false);
+    if (pendingInviteCallback) pendingInviteCallback(newUser.oid);
+    else setEditPlayers(prev => [...prev, newUser.oid]);
+    handleInviteClose();
   }
 
   return (
@@ -446,35 +425,7 @@ export default function SessionGroup({
         </Box>
       )}
 
-      {/* Invite dialog */}
-      <Dialog open={inviteOpen} onClose={handleInviteClose} maxWidth="xs" fullWidth>
-        <DialogTitle>Invite new player</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            label="Email address"
-            type="email"
-            value={inviteEmail}
-            onChange={e => setInviteEmail(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') handleInviteConfirm(); }}
-            error={!!inviteError}
-            helperText={inviteError || ' '}
-            fullWidth
-            sx={{ mt: 1 }}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleInviteClose}>Cancel</Button>
-          <Button
-            variant="contained"
-            onClick={handleInviteConfirm}
-            disabled={inviteLoading || !inviteEmail.trim()}
-            startIcon={inviteLoading ? <CircularProgress size={16} /> : undefined}
-          >
-            Send Invite
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {inviteOpen && <AddPlayerDialog usersMap={usersMap} onClose={handleInviteClose} onAdded={handlePlayerAdded} />}
 
       <Dialog open={confirmDeleteSession} onClose={() => setConfirmDeleteSession(false)}>
         <DialogTitle>Delete this session?</DialogTitle>

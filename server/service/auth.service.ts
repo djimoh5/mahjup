@@ -10,7 +10,7 @@ import { AppService } from './app.service';
 import { EmailService } from './email.service';
 
 import { UserAuth } from '../../model/auth.model';
-import { UserSummary } from '../../model/user.model';
+import { UserProfile, UserSummary } from '../../model/user.model';
 import { Invite } from '../../model/invite.model';
 import { LoginCode, LoginCodePurpose } from '../../model/auth.model';
 import { EmailTemplate, EmailTemplateTypes } from '../../model/email.model';
@@ -80,7 +80,7 @@ export class AuthService extends BaseService {
     }
 
     private register(auth: UserAuth, username: string, password: string) {
-        if (!auth || auth.virtual) {
+        if (!auth || (auth.virtual && !auth.guestOf)) {
             if (PasswordUtility.isPasswordSecure(password)) {
                 return this.persistAuth(username, password);
             }
@@ -288,10 +288,34 @@ export class AuthService extends BaseService {
         return new ApiResponse(true, { oid: userAuth.oid as string });
     }
 
+    /** Adds a player who has no email. They can be picked for games, but can't sign in. */
+    async addGuest(name: any, addedBy: authid): Promise<ApiResponse<UserSummary>> {
+        name = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
+        if (!name || name.length > 50) {
+            return new ApiResponse(false, null, 'Enter a name of up to 50 characters');
+        }
+
+        const guest = new UserAuth(`guest-${Common.uniqueId()}`, '');
+        guest.virtual = true;
+        guest.guestOf = addedBy;
+        await this.authRepository.update(guest);
+
+        const [firstName, ...rest] = name.split(' ');
+        const profile = new UserProfile();
+        profile.oid = Common.uniqueId();
+        profile.authOid = guest.oid;
+        profile.firstName = firstName;
+        profile.lastName = rest.join(' ');
+        await this.userProfileRepository.save(profile);
+
+        return new ApiResponse(true, { oid: guest.oid, username: guest.username, firstName, lastName: profile.lastName, virtual: true });
+    }
+
     async getInviteAffiliatedOids(userId: string, username: string): Promise<string[]> {
-        const [sentInvites, receivedInvites] = await Promise.all([
+        const [sentInvites, receivedInvites, guests] = await Promise.all([
             this.inviteRepository.getByInvitedBy(userId),
             this.inviteRepository.getAllByUsername(username),
+            this.authRepository.getGuestsOf(userId),
         ]);
 
         const invitedUsernames = [...new Set((sentInvites ?? []).map(i => i.username))];
@@ -301,7 +325,7 @@ export class AuthService extends BaseService {
             ? await this.authRepository.getByUsernames(invitedUsernames)
             : [];
 
-        return [...new Set([...invitedUsers.map(u => u.oid as string), ...invitersOids])];
+        return [...new Set([...invitedUsers.map(u => u.oid as string), ...invitersOids, ...(guests ?? []).map(g => g.oid as string)])];
     }
 
     async getUsersByOids(oids: string[]): Promise<ApiResponse<UserSummary[]>> {

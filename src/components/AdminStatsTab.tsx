@@ -51,7 +51,7 @@ function computeActiveUserOids(sessions: MahjSession[], records: GameRecord[], a
 }
 
 function computeUnregisteredCount(users: UserSummary[]): number {
-  return users.filter(u => u.virtual).length;
+  return users.filter(u => u.virtual && !u.guest).length;
 }
 
 function formatWeekLabel(ts: number): string {

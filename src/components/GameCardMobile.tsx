@@ -94,7 +94,7 @@ function MobilePlayerRow({
           renderValue={val => val ? resolveDisplayName(val as string, usersMap) : <em>Select player…</em>}
           onChange={e => handlePlayerSelect(e.target.value)}
         >
-          <MenuItem value="__invite__" sx={{ color: 'primary.main', fontWeight: 500 }}>+ Invite new player…</MenuItem>
+          <MenuItem value="__invite__" sx={{ color: 'primary.main', fontWeight: 500 }}>+ Add new player…</MenuItem>
           {sessionSorted.length > 0 && <ListSubheader sx={{ fontWeight: 700, fontSize: '0.8rem' }}>In Session</ListSubheader>}
           {sessionSorted.map(p => <MenuItem key={p} value={p}>{resolveDisplayName(p, usersMap)}</MenuItem>)}
           {otherUsersSorted.length > 0 && <ListSubheader sx={{ fontWeight: 700, fontSize: '0.8rem' }}>All Players</ListSubheader>}
