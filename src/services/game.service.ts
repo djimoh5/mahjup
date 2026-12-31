@@ -1,5 +1,6 @@
 import { BaseService } from './base.service';
 import type { GameRecord, PlayerHand } from '../../model/game.model';
+import type { HandPhotoReading } from '../../model/hand-photo.model';
 import { type GameAnalysis, type GameAnalysisFilters, normalizeGameAnalysis } from '../../model/game-analysis.model';
 
 interface ApiResponse<T> {
@@ -56,6 +57,16 @@ export class GameService extends BaseService {
       return { error: res.msg ?? 'Failed to delete record' };
     } catch {
       return { error: 'Unable to connect, please try again' };
+    }
+  }
+
+  async readHandPhoto(photo: { data: string; mimeType: string }): Promise<{ reading: HandPhotoReading | null; error?: string }> {
+    try {
+      const res = await this.post<ApiResponse<HandPhotoReading>>('/game/hand-photo', photo);
+      if (res.success && res.data) return { reading: res.data };
+      return { reading: null, error: res.msg ?? 'Failed to read photo' };
+    } catch {
+      return { reading: null, error: 'Unable to connect, please try again' };
     }
   }
 

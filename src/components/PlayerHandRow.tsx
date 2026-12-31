@@ -11,7 +11,7 @@ import Chip from '@mui/material/Chip';
 import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
 import type { PlayerHand } from '../../model/game.model';
-import HandSelect from './HandSelect';
+import HandSelect, { type PhotoDetails } from './HandSelect';
 import type { UserSummary } from '../../model/user.model';
 import { TrashIcon, TrophyIcon, NotesIcon } from './icons/Icons';
 import { resolveDisplayName } from '../utils/user';
@@ -42,8 +42,8 @@ export default function PlayerHandRow({
     .filter(u => !sessionSet.has(u.oid))
     .sort((a, b) => resolveDisplayName(a.oid, usersMap).localeCompare(resolveDisplayName(b.oid, usersMap)));
 
-  function handleHandSelect(cat: string, hand: string, score: number, variant?: 's2') {
-    onUpdate({ category: cat, hand, variant, score, ...(cat === 'SINGLES AND PAIRS' ? { jokers: 0 } : {}) });
+  function handleHandSelect(cat: string, hand: string, score: number, variant?: 's2', photo?: PhotoDetails) {
+    onUpdate({ category: cat, hand, variant, score, ...(cat === 'SINGLES AND PAIRS' ? { jokers: 0 } : photo ? { jokers: photo.jokers } : {}), ...(photo?.won ? { isWinner: true } : {}) });
   }
 
   function handlePlayerSelect(val: string) {
@@ -77,6 +77,7 @@ export default function PlayerHandRow({
             hand={playerHand.hand}
             variant={playerHand.variant}
             onChange={handleHandSelect}
+            askIfWon={!playerHand.isWinner}
             fullWidth
           />
         </td>

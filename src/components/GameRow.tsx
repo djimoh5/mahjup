@@ -57,7 +57,7 @@ export default function GameRow({ record, isExpanded, onToggle, sessionPlayers, 
 
   async function handlePlayerUpdate(idx: number, patch: Partial<PlayerHand>, skipSave?: boolean) {
     const updated = record.players.map((p, i) => {
-      if (i !== idx) return p;
+      if (i !== idx) return patch.isWinner && p.isWinner ? { ...p, isWinner: false, score: 0 } : p;
       const merged = { ...p, ...patch };
       if (merged.isWinner && ('jokers' in patch || 'hand' in patch)) {
         merged.score = winningScore(merged.category, merged.hand, merged.jokers);
@@ -65,7 +65,8 @@ export default function GameRow({ record, isExpanded, onToggle, sessionPlayers, 
       return merged;
     });
 
-    if (skipSave || 'userId' in patch) {
+    // A new winner can change the other players too, so the whole game is saved
+    if (skipSave || 'userId' in patch || patch.isWinner) {
       if (!skipSave) {
         setSaveStatus('saving');
         handleSaveResult(await onUpdate({ players: updated }, false));

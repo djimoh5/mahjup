@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Popover from '@mui/material/Popover';
 import MenuItem from '@mui/material/MenuItem';
 import MenuList from '@mui/material/MenuList';
 import ButtonBase from '@mui/material/ButtonBase';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
-import { handData, HandEntry, HandSegment, SegmentColor } from '../data/hands';
+import { findHand, handData, HandEntry, HandSegment, SegmentColor } from '../data/hands';
+import { CameraIcon } from './icons/Icons';
+import HandPhotoDialog from './HandPhotoDialog';
 
 const SEGMENT_COLORS: Record<SegmentColor, string> = {
   green: '#2e7d32',
@@ -14,11 +18,19 @@ const SEGMENT_COLORS: Record<SegmentColor, string> = {
   red: '#c62828',
 };
 
+export interface PhotoDetails {
+  jokers: number;
+  won: boolean;
+}
+
 interface HandSelectProps {
   category: string;
   hand: string;
   variant?: 's2';
-  onChange: (category: string, hand: string, score: number, variant?: 's2') => void;
+  /** `photo` is only given when the hand was read from a photo */
+  onChange: (category: string, hand: string, score: number, variant?: 's2', photo?: PhotoDetails) => void;
+  /** After an exact match from a photo, ask whether the hand won */
+  askIfWon?: boolean;
   size?: 'small' | 'medium';
   fullWidth?: boolean;
 }
@@ -42,25 +54,27 @@ function Segments({ segs }: { segs: HandSegment[] }) {
 
 /** Read-only hand, in the card's colors when it is on the card. */
 export function HandText({ category, hand, variant }: { category: string; hand: string; variant?: 's2' }) {
-  const entry = handData[category]?.find(item => item.h === hand);
+  const entry = findHand(category, hand);
   const segs = variant === 's2' ? (entry?.s2 ?? entry?.s) : entry?.s;
   return <span style={{ fontFamily: 'monospace' }}>{segs ? <Segments segs={segs} /> : hand}</span>;
 }
 
-export default function HandSelect({ category, hand, variant, onChange, size = 'small', fullWidth }: HandSelectProps) {
+export default function HandSelect({ category, hand, variant, onChange, askIfWon = false, size = 'small', fullWidth }: HandSelectProps) {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [activeCategory, setActiveCategory] = useState<string>(CATEGORIES[0]);
   const [pendingItem, setPendingItem] = useState<HandEntry | null>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const pickerRef = useRef<HTMLButtonElement>(null);
   const open = Boolean(anchorEl);
   const isDesktop = useMediaQuery('(hover: hover)');
 
-  const selectedEntry = category && hand ? (handData[category] ?? []).find(item => item.h === hand) : null;
+  const selectedEntry = category && hand ? findHand(category, hand) : null;
   const displaySegs = variant === 's2' ? (selectedEntry?.s2 ?? selectedEntry?.s) : selectedEntry?.s;
 
-  function handleOpen(e: React.MouseEvent<HTMLElement>) {
+  function handleOpen() {
     setActiveCategory(category || CATEGORIES[0]);
     setPendingItem(null);
-    setAnchorEl(e.currentTarget);
+    setAnchorEl(pickerRef.current);
   }
 
   function handleSelectHand(cat: string, h: string, v: number, v2?: 's2') {
@@ -75,40 +89,42 @@ export default function HandSelect({ category, hand, variant, onChange, size = '
   }
 
   const categoryColumn = (
-    <MenuList
-      sx={{
-        width: 200,
-        flexShrink: 0,
-        borderRight: '1px solid',
-        borderColor: 'divider',
-        overflowY: 'auto',
-        overflowX: 'hidden',
-        py: 0.5,
-      }}
-    >
-      {CATEGORIES.map(cat => (
-        <MenuItem
-          key={cat}
-          selected={cat === activeCategory}
-          onMouseEnter={() => handleCategorySelect(cat)}
-          onClick={() => handleCategorySelect(cat)}
-          sx={{
-            fontSize: '0.8125rem',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 0.5,
-            pr: 0.5,
-            fontWeight: cat === activeCategory ? 600 : 400,
-          }}
-        >
-          <span style={{ flex: 1 }}>{cat}</span>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0, opacity: 0.4 }}>
-            <path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-          </svg>
-        </MenuItem>
-      ))}
-    </MenuList>
+    <Box sx={{ width: 200, flexShrink: 0, display: 'flex', flexDirection: 'column', borderRight: '1px solid', borderColor: 'divider' }}>
+      <MenuList sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 0.5 }}>
+        {CATEGORIES.map(cat => (
+          <MenuItem
+            key={cat}
+            selected={cat === activeCategory}
+            onMouseEnter={() => handleCategorySelect(cat)}
+            onClick={() => handleCategorySelect(cat)}
+            sx={{
+              fontSize: '0.8125rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 0.5,
+              pr: 0.5,
+              fontWeight: cat === activeCategory ? 600 : 400,
+            }}
+          >
+            <span style={{ flex: 1 }}>{cat}</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0, opacity: 0.4 }}>
+              <path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
+            </svg>
+          </MenuItem>
+        ))}
+      </MenuList>
+      <ButtonBase
+        onClick={() => {
+          setAnchorEl(null);
+          setPhotoOpen(true);
+        }}
+        sx={{ flexShrink: 0, justifyContent: 'flex-start', gap: 1, px: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider', color: 'primary.main', fontSize: '0.8125rem', fontWeight: 600 }}
+      >
+        <CameraIcon style={{ width: '1.125rem', height: '1.125rem' }} />
+        Take a photo
+      </ButtonBase>
+    </Box>
   );
 
   const handList = (
@@ -222,11 +238,13 @@ export default function HandSelect({ category, hand, variant, onChange, size = '
   );
 
   return (
-    <>
+    <Box sx={{ display: 'flex', alignItems: 'center', width: fullWidth ? '100%' : undefined, minWidth: 0 }}>
       <ButtonBase
+        ref={pickerRef}
         onClick={handleOpen}
         sx={{
-          width: fullWidth ? '100%' : undefined,
+          flex: fullWidth ? 1 : undefined,
+          minWidth: 0,
           border: '1px solid',
           borderColor: open ? 'primary.main' : 'rgba(0,0,0,0.23)',
           borderWidth: open ? 2 : 1,
@@ -262,6 +280,26 @@ export default function HandSelect({ category, hand, variant, onChange, size = '
         </svg>
       </ButtonBase>
 
+      <Tooltip title="Find the hand from a photo">
+        <IconButton size="small" onClick={() => setPhotoOpen(true)} aria-label="Find the hand from a photo" sx={{ flexShrink: 0 }}>
+          <CameraIcon style={{ width: '1.25rem', height: '1.25rem' }} />
+        </IconButton>
+      </Tooltip>
+      {photoOpen && (
+        <HandPhotoDialog
+          askIfWon={askIfWon}
+          onClose={() => setPhotoOpen(false)}
+          onPick={(match, photo) => {
+            setPhotoOpen(false);
+            onChange(match.category, match.hand, findHand(match.category, match.hand)?.v ?? 0, match.variant, photo);
+          }}
+          onPickManually={() => {
+            setPhotoOpen(false);
+            handleOpen();
+          }}
+        />
+      )}
+
       <Popover
         open={open}
         anchorEl={anchorEl}
@@ -283,6 +321,6 @@ export default function HandSelect({ category, hand, variant, onChange, size = '
           </Box>
         )}
       </Popover>
-    </>
+    </Box>
   );
 }

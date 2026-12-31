@@ -104,7 +104,7 @@ export default function LeagueGameDialog({ leagueId, game, onClose, onSaved }: P
                       category={result.category}
                       hand={result.hand}
                       variant={result.variant}
-                      onChange={(category, hand, _value, variant) => changeHand({ category, hand, variant, ...(category === 'SINGLES AND PAIRS' ? { jokers: 0 } : {}) })}
+                      onChange={(category, hand, _value, variant, photo) => changeHand({ category, hand, variant, ...(category === 'SINGLES AND PAIRS' ? { jokers: 0 } : photo ? { jokers: photo.jokers } : {}) })}
                       fullWidth
                     />
                   </Box>

@@ -8,6 +8,7 @@ import { MahjSessionService } from '../service/mahj-session.service';
 import { UserProfileService } from '../service/user-profile.service';
 import { GameAnalysisService } from '../service/game-analysis.service';
 import { LeagueService } from '../service/league.service';
+import { HandPhotoService } from '../service/hand-photo.service';
 
 import { ApiResponse } from '../../model/shared.model';
 import { UserAuth } from '../../model/auth.model';
@@ -17,7 +18,7 @@ import { authid, AuthId } from '../../model/id.model';
 @Bootstrap()
 @AllowAnonymous()
 export class APIController extends BaseController {
-	constructor(private authService: AuthService, private gameService: GameService, private mahjSessionService: MahjSessionService, private userProfileService: UserProfileService, private gameAnalysisService: GameAnalysisService, private leagueService: LeagueService) {
+	constructor(private authService: AuthService, private gameService: GameService, private mahjSessionService: MahjSessionService, private userProfileService: UserProfileService, private gameAnalysisService: GameAnalysisService, private leagueService: LeagueService, private handPhotoService: HandPhotoService) {
 		super();
 	}
 
@@ -224,6 +225,12 @@ export class APIController extends BaseController {
 	async summarizeGames(req: Request, res: Response) {
 		const result = await this.gameAnalysisService.analyze(<authid>req.session.user.oid, req.session.user.username, req.body.filters);
 		res.send(new ApiResponse(result.success, result.data));
+	}
+
+	@Post('game/hand-photo')
+	async readHandPhoto(req: Request, res: Response) {
+		const data = await this.handPhotoService.read(req.body.data, req.body.mimeType, <authid>req.session.user.oid);
+		res.send(data);
 	}
 
 	@Get('game/analysis')

@@ -8,7 +8,7 @@ import { ApiResponse } from '../base.service';
 import { AppService } from '../app.service';
 
 //import { WebIntegrations } from '../../../model/error.model';
-import { ChatGPTCompletionChoice, GeminiAPICallConfig, ChatGPTTool, AICompletionOptions, AIMessage, GeminiMessage, GeminiCompletion, ChatGPTToolCall, GeminiToolCall, GeminiToolChoice, AIToolChoice, AIDecisionQuestion, GeminiDecisionRequest, LLM_MODEL, AIDecisionResult, GeminiDecisionQuestion, GeminiDecisionResponse, AIDecisionAnswer } from '../../../model/ai.model';
+import { ChatGPTCompletionChoice, GeminiAPICallConfig, ChatGPTTool, AICompletionOptions, AIMessage, GeminiMessage, GeminiCompletion, ChatGPTToolCall, GeminiToolCall, GeminiToolChoice, AIToolChoice, AIDecisionQuestion, GeminiDecisionRequest, LLM_MODEL, AIDecisionResult, GeminiDecisionQuestion, GeminiDecisionResponse, AIDecisionAnswer, AIDecisionInput } from '../../../model/ai.model';
 //import { userid } from '../../../model/user.model';
 
 import { Config } from '../../config/config';
@@ -96,9 +96,10 @@ export class GeminiService extends BaseAIService implements IAIService {
     /**
      * Gemini Decisions API (POST /v1beta/decisions). Questions are sent as a keyed map; answers come back
      * under the same keys and are normalized to the provider-neutral AIDecisionAnswer in question order.
+     * Images are left out of the AI log.
      * Safety blocks reject the whole request with a 400 `{ error: { code, message } }`.
      */
-    getDecision(input: string, questions: AIDecisionQuestion[], options: AICompletionOptions, authId: authid): Promise<ApiResponse<AIDecisionResult>> {
+    getDecision(input: AIDecisionInput, questions: AIDecisionQuestion[], options: AICompletionOptions, authId: authid): Promise<ApiResponse<AIDecisionResult>> {
         const model = options.model || LLM_MODEL.GEMINI_DECISION;
         const request: GeminiDecisionRequest = {
             model: model,
@@ -121,6 +122,11 @@ export class GeminiService extends BaseAIService implements IAIService {
             request.questions[q.key] = question;
         }
 
+        const loggedRequest: GeminiDecisionRequest = {
+            ...request,
+            input: typeof input === 'string' ? input : input.map(c => c.type === 'image' ? { ...c, data: '[image not logged]' } : c)
+        };
+
         return new Promise(resolve => {
             const postOptions: PostOptions = {
                 url: 'https://generativelanguage.googleapis.com/v1beta/decisions',
@@ -129,11 +135,12 @@ export class GeminiService extends BaseAIService implements IAIService {
                     'x-goog-api-key': Config.GEMINI_API_KEY,
                     'Content-Type': 'application/json'
                 },
-                name: 'gemini-decisions'
+                name: 'gemini-decisions',
+                timeout: options.timeout
             };
 
             this.http.post(postOptions, (err, res: GeminiDecisionResponse) => {
-                this.aiLogRepository.log({ request: request, response: JSON.stringify(err || res, null, 2) }, authId);
+                this.aiLogRepository.log({ request: loggedRequest, response: JSON.stringify(err || res, null, 2) }, authId);
 
                 if (err) {
                     const error = err?.error || { code: 'error', message: typeof err === 'string' ? err : JSON.stringify(err) };

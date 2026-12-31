@@ -18,7 +18,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogActions from '@mui/material/DialogActions';
 import type { GameRecord, PlayerHand } from '../../model/game.model';
-import HandSelect from './HandSelect';
+import HandSelect, { type PhotoDetails } from './HandSelect';
 import type { UserSummary } from '../../model/user.model';
 import { TrashIcon, PlusIcon, TrophyIcon, NotesIcon } from './icons/Icons';
 import { resolveDisplayName } from '../utils/user';
@@ -71,8 +71,8 @@ function MobilePlayerRow({
     }
   }
 
-  function handleHandSelect(cat: string, hand: string, score: number, variant?: 's2') {
-    onUpdate({ category: cat, hand, variant, score, ...(cat === 'SINGLES AND PAIRS' ? { jokers: 0 } : {}) });
+  function handleHandSelect(cat: string, hand: string, score: number, variant?: 's2', photo?: PhotoDetails) {
+    onUpdate({ category: cat, hand, variant, score, ...(cat === 'SINGLES AND PAIRS' ? { jokers: 0 } : photo ? { jokers: photo.jokers } : {}), ...(photo?.won ? { isWinner: true } : {}) });
   }
 
   return (
@@ -101,14 +101,17 @@ function MobilePlayerRow({
           {otherUsersSorted.map(u => <MenuItem key={u.oid} value={u.oid}>{resolveDisplayName(u.oid, usersMap)}</MenuItem>)}
         </Select>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <HandSelect
-            category={playerHand.category}
-            hand={playerHand.hand}
-            variant={playerHand.variant}
-            onChange={handleHandSelect}
-            fullWidth
-          />
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+          <Box sx={{ flex: '1 1 16rem', minWidth: 0 }}>
+            <HandSelect
+              category={playerHand.category}
+              hand={playerHand.hand}
+              variant={playerHand.variant}
+              onChange={handleHandSelect}
+              askIfWon={!playerHand.isWinner}
+              fullWidth
+            />
+          </Box>
           <Select value={playerHand.category === 'SINGLES AND PAIRS' ? 0 : (playerHand.jokers ?? 0)} size="small" displayEmpty
             disabled={playerHand.category === 'SINGLES AND PAIRS'}
             onChange={e => onUpdate({ jokers: Number(e.target.value) })}
@@ -200,7 +203,7 @@ export default function GameCardMobile({ record, isExpanded, onToggle, sessionPl
 
   async function handlePlayerUpdate(idx: number, patch: Partial<PlayerHand>, skipSave?: boolean) {
     const updated = record.players.map((p, i) => {
-      if (i !== idx) return p;
+      if (i !== idx) return patch.isWinner && p.isWinner ? { ...p, isWinner: false, score: 0 } : p;
       const merged = { ...p, ...patch };
       if (merged.isWinner && ('jokers' in patch || 'hand' in patch)) {
         merged.score = winningScore(merged.category, merged.hand, merged.jokers);
@@ -208,7 +211,8 @@ export default function GameCardMobile({ record, isExpanded, onToggle, sessionPl
       return merged;
     });
 
-    if (skipSave || 'userId' in patch) {
+    // A new winner can change the other players too, so the whole game is saved
+    if (skipSave || 'userId' in patch || patch.isWinner) {
       if (!skipSave) {
         setSaveStatus('saving');
         handleSaveResult(await onUpdate({ players: updated }, false));

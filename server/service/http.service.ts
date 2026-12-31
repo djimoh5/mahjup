@@ -97,6 +97,7 @@ export interface GetOptions extends HttpOptions {
 }
 
 export interface PostOptions extends HttpOptions {
+	timeout?: number; // milliseconds
 	body?: string;
 	json?: any;
 	formData?: { [key: string]: any };

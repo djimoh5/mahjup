@@ -111,6 +111,13 @@ export class LLM_MODEL {
 
 export type AIDecisionType = 'boolean' | 'choice' | 'score';
 
+/** Plain text, or a list of text and base64 images. Images are Gemini only for now. */
+export type AIDecisionInput = string | AIDecisionContent[];
+
+export type AIDecisionContent =
+    | { type: 'text'; text: string }
+    | { type: 'image'; data: string; mime_type: string; resolution?: 'low' | 'medium' | 'high' | 'ultra_high' };
+
 export interface AIDecisionQuestion {
     key: string;            // [A-Za-z0-9_-], ≤64 chars (Gemini constraint); sent as `name` to OpenAI
     type: AIDecisionType;
@@ -144,7 +151,7 @@ export interface GeminiDecisionQuestion {
 
 export interface GeminiDecisionRequest {
     model: string;
-    input: string;
+    input: AIDecisionInput;
     questions: { [key: string]: GeminiDecisionQuestion };
 }
 
@@ -390,6 +397,7 @@ export interface AICompletionOptions {
     model?: AIModel; 
     logResponse?: boolean; 
     responseFormat?: ChatGPTResponseFormat;
+    timeout?: number; // milliseconds, decisions only
 }
 
 export class AIAgent {

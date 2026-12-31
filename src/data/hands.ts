@@ -12,6 +12,8 @@ export interface HandEntry {
   d?: string;
   s?: HandSegment[];
   s2?: HandSegment[];
+  /** Earlier spelling of this hand that saved games may still use */
+  was?: string;
 }
 
 export const handData: Record<string, HandEntry[]> = {
@@ -225,13 +227,14 @@ export const handData: Record<string, HandEntry[]> = {
       ],
     },
     {
-      h: '11111 44444 DDDDD',
+      h: '11111 44444 DDDD',
+      was: '11111 44444 DDDDD',
       v: 40,
       d: 'Any 2 Nos. in Any 1 Suit w Opp. Dragon',
       s: [
         { t: '11111', c: 'green' },
         { t: '44444', c: 'green' },
-        { t: 'DDDDD', c: 'red' },
+        { t: 'DDDD', c: 'red' },
       ],
     },
   ],
@@ -805,3 +808,8 @@ export const handData: Record<string, HandEntry[]> = {
     },
   ],
 };
+
+/** The card's entry for a hand saved in a game, if it is on the card. */
+export function findHand(category: string, hand: string): HandEntry | undefined {
+  return handData[category]?.find(item => item.h === hand || (!!item.was && item.was === hand));
+}

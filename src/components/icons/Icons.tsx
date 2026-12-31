@@ -91,3 +91,13 @@ export function CheckCircleIcon(props: React.SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function CameraIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
+      stroke="currentColor" width="1em" height="1em" {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+        d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zm8 8.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z" />
+    </svg>
+  );
+}
